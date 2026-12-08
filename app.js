@@ -2,7 +2,7 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3.0';
 
 /* ---------- Constantes ---------- */
 /* Idioma de la pantalla: eslovaco (Michal) o español. Se guarda por móvil, no en la copia. */
@@ -69,7 +69,9 @@ const DEFAULT_SETTINGS = {
   promoTo: '2027-02-28',
   waReply: '¡Hola! Gracias por escribir a Mi Vecino Perfecto. Para darte cita, dime por favor: nombre, teléfono, dirección, qué necesitas (si puedes, con una foto) y qué días te vienen bien.',
   quoteCounter: 0,
-  lastBackup: ''
+  lastBackup: '',
+  ordersUrl: '', /* código del buzón de pedidos de la web (Ajustes) */
+  ordersChecked: ''
 };
 /* Ajustes que faltan por rellenar (se avisan en la app) */
 const REQUIRED = [['phone', ['telefón', 'teléfono']], ['nif', ['NIF', 'NIF']], ['payment', ['spôsob platby', 'forma de pago']], ['email', ['e-mail', 'correo']]];
@@ -508,6 +510,12 @@ const SCREENS = {
         ${ta('zones', L('Obce, kde pracuješ', 'Zonas donde trabajas'), '', L('Jedna na riadok. Appka ich hľadá v správach.', 'Una por línea. La app las busca en los mensajes.'))}
         ${ta('waReply', L('Rýchla odpoveď pre WhatsApp', 'Respuesta rápida de WhatsApp') + ES)}
       </section>
+      <section class="stack"><h2>${L('Objednávky z webu', 'Pedidos de la web')}</h2>
+        <p class="help">${L('Zákazníci vyplnia formulár na webe a objednávka sa tu objaví sama ako nová zákazka, keď má mobil internet.', 'Los clientes rellenan el formulario de la web y el pedido aparece aquí solo como trabajo nuevo cuando el móvil tiene internet.')} <a href="pedido/" target="_blank">${L('Otvoriť formulár', 'Ver el formulario')}</a></p>
+        <label class="f"><span>${L('Kód schránky', 'Código del buzón')}</span><input class="in" type="password" autocomplete="off" data-set="ordersUrl" value="${esc(p.ordersUrl)}" placeholder="https://script.google.com/macros/s/…?k=…"></label>
+        <p class="help">${L('Dá ti ho Laura. Nikomu ho neposielaj.', 'Te lo da Laura. No lo compartas con nadie.')}${p.ordersChecked ? ' ' + L('Naposledy skontrolované', 'Última comprobación') + ': ' + esc(new Date(p.ordersChecked).toLocaleString(LANG === 'es' ? 'es-ES' : 'sk-SK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>
+        <button class="btn ghost" data-act="checkOrders">${L('Skontrolovať objednávky teraz', 'Buscar pedidos ahora')}</button>
+      </section>
       <section class="stack"><h2>${L('Záloha', 'Copia de seguridad')}</h2>
         <p class="help">${L('Údaje sú len v tomto mobile. Ak sa mobil stratí alebo sa vymaže prehliadač, údaje zmiznú. Raz týždenne sprav zálohu a ulož ju na Google Drive, iCloud alebo si ju pošli e-mailom.', 'Los datos solo están en este móvil. Si se pierde o se borra el navegador, se pierden. Haz una copia cada semana y guárdala en Google Drive, iCloud o mándatela por correo.')}</p>
         <button class="btn" data-act="backup">${L('Zálohovať teraz', 'Hacer copia ahora')}</button>
@@ -621,7 +629,8 @@ document.addEventListener('change', async (e) => {
   if (el.dataset.set) {
     const k = el.dataset.set;
     S.settings[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' || el.type === 'number' ? num(el.value) : el.value;
-    save(); if (el.type === 'checkbox' || REQUIRED.some(([r]) => r === k)) render(); return;
+    save(); if (k === 'ordersUrl' && el.value.trim()) fetchOrders(true);
+    if (el.type === 'checkbox' || REQUIRED.some(([r]) => r === k)) render(); return;
   }
   if (el.id === 'addConcept' && j) {
     if (el.value === '') return;
@@ -683,6 +692,7 @@ const ACTIONS = {
     markSent(j);
   },
   backup, demo,
+  async checkOrders() { await fetchOrders(true); },
   async wipe() {
     if (!confirm(L('Zmazať VŠETKY zákazky, fotky a nastavenia v tomto mobile? Najprv si sprav zálohu.', '¿Borrar TODOS los trabajos, fotos y ajustes de este móvil? Haz antes una copia.'))) return;
     if (!confirm(L('Naozaj? Nedá sa to vrátiť.', '¿Seguro? No se puede deshacer.'))) return;
@@ -833,6 +843,65 @@ async function makePdf(j) {
 }
 
 /* ---------- Ejemplos ---------- */
+/* ---------- Pedidos del formulario web (buzón de Google, ver google/) ---------- */
+const WEB_KIND = { 'Reparación / reforma': 'Reforma', 'Albañilería': 'Albañilería', 'Electricidad': 'Electricidad', 'Fontanería': 'Fontanería', 'Pladur': 'Pladur', 'Suelos': 'Suelos', 'Carpintería': 'Carpintería', 'Impermeabilización': 'Impermeabilización', 'Pintura': 'Pintura' };
+let ordersBusy = false;
+function b64ToBlob(b64) {
+  const bin = atob(b64); const a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], { type: 'image/jpeg' });
+}
+async function orderToJob(o) {
+  const serv = String(o.servicios || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const kinds = serv.map((x) => WEB_KIND[x]).filter(Boolean);
+  const kind = kinds.find((k) => k !== 'Reforma') || kinds[0] || 'Otro';
+  const desc = String(o.descripcion || '').trim();
+  const first = desc.split(/(?<=[.!?])\s|\n/)[0] || desc;
+  const day = String(o.recibido || '').slice(0, 10) || todayISO();
+  const j = newJob({ name: o.nombre, phone: o.telefono, zone: o.localidad, addr: o.direccion, kind,
+    title: first.length > 70 ? first.slice(0, 67).trim() + '…' : first || kind,
+    avail: o.cuando || '',
+    msg: 'Pedido de la web, ' + fmtDate(day) + ' ' + String(o.recibido || '').slice(11, 16) + '\nServicio: ' + serv.join(', ') + (o.cuando ? '\nCuándo: ' + o.cuando : '') + '\n\n' + desc });
+  j.createdAt = day; j.bookedOn = day; j.webId = o.id;
+  for (const b64 of o.fotos || []) {
+    try { const pid = uid(); await DB.setPhoto(pid, b64ToBlob(b64)); j.photos.push(pid); } catch (e) { /* foto dañada */ }
+  }
+  return j;
+}
+async function fetchOrders(manual) {
+  const base = String(S.settings.ordersUrl || '').trim();
+  if (!base) { if (manual) toast(L('Najprv vlož kód schránky.', 'Primero pega el código del buzón.')); return; }
+  if (ordersBusy || (!manual && !navigator.onLine)) return;
+  ordersBusy = true;
+  let added = 0;
+  try {
+    for (let round = 0; round < 10; round++) {
+      const r = await fetch(base + (base.includes('?') ? '&' : '?') + 'action=list&t=' + Date.now());
+      const res = await r.json();
+      if (!res.ok) { toast(res.error === 'clave' ? L('Kód schránky nie je správny.', 'El código del buzón no es correcto.') : L('Schránka neodpovedá.', 'El buzón no responde.'), 5000); return; }
+      const list = res.pedidos || [];
+      if (!list.length) break;
+      for (const o of list) {
+        if (S.jobs.some((x) => x.webId === o.id)) continue;
+        S.jobs.push(await orderToJob(o)); added++;
+      }
+      await flush();
+      await fetch(base + (base.includes('?') ? '&' : '?') + 'action=ack&ids=' + encodeURIComponent(list.map((o) => o.id).join(',')));
+      if (!res.quedan) break;
+    }
+    S.settings.ordersChecked = new Date().toISOString(); save();
+    if (added) { toast(added === 1 ? L('1 nová objednávka z webu.', '1 pedido nuevo de la web.') : L(added + ' nové objednávky z webu.', added + ' pedidos nuevos de la web.'), 5000); render(); }
+    else if (manual) { toast(L('Žiadne nové objednávky.', 'No hay pedidos nuevos.')); render(); }
+  } catch (e) {
+    if (added) render();
+    if (manual) toast(L('Nepodarilo sa spojiť. Máš internet?', 'No se ha podido conectar. ¿Hay internet?'));
+  } finally { ordersBusy = false; }
+}
+let lastAutoCheck = 0;
+function autoCheckOrders() { if (Date.now() - lastAutoCheck < 120000) return; lastAutoCheck = Date.now(); fetchOrders(false); }
+window.addEventListener('online', autoCheckOrders);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoCheckOrders(); });
+
 function demo() {
   if (S.jobs.length && !confirm(L('Pridá sa 6 ukážkových zákaziek k tým, čo už máš. Pokračovať?', 'Se añadirán 6 trabajos de ejemplo a los que ya tienes. ¿Seguir?'))) return;
   const d = (n) => iso(addDays(new Date(), n));
@@ -867,6 +936,7 @@ async function start() {
     history.replaceState(null, '', location.pathname + '#nuevo');
   }
   render();
+  autoCheckOrders();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     const hadSW = !!navigator.serviceWorker.controller;

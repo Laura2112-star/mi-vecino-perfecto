@@ -1,5 +1,5 @@
 /* Guarda la app en el móvil para que funcione sin conexión. Sube VERSION al publicar cambios. */
-const VERSION = 'mvp-1.2.1';
+const VERSION = 'mvp-1.3.0';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './vendor/jspdf.umd.min.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/maskable-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
@@ -8,7 +8,10 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  /* El formulario de clientes (pedido/) no es parte de la app: siempre de la red */
+  if (url.pathname.startsWith(new URL('./pedido/', self.registration.scope).pathname)) return;
   if (req.mode === 'navigate') {
     /* Páginas: la copia guardada al instante; si hay red, se actualiza para la próxima vez */
     e.respondWith(caches.match('./index.html').then((hit) => {
