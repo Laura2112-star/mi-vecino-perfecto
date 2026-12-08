@@ -2,7 +2,7 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 
 /* ---------- Constantes ---------- */
 /* Idioma de la pantalla: eslovaco (Michal) o español. Se guarda por móvil, no en la copia. */
@@ -323,7 +323,7 @@ function render() {
 /* ---------- Historial de mensajes ---------- */
 /* La app no puede leer WhatsApp ni el correo: apunta sola lo que se envía desde aquí,
    y lo que contesta el cliente se pega a mano. */
-const CH = { whatsapp: ['WhatsApp', 'WhatsApp'], email: ['E-mail', 'Correo'], call: ['Hovor', 'Llamada'], pdf: ['Ponuka PDF', 'Presupuesto PDF'], web: ['Web', 'Web'], note: ['Poznámka', 'Nota'] };
+const CH = { status: ['Stav', 'Estado'], whatsapp: ['WhatsApp', 'WhatsApp'], email: ['E-mail', 'Correo'], call: ['Hovor', 'Llamada'], pdf: ['Ponuka PDF', 'Presupuesto PDF'], web: ['Web', 'Web'], note: ['Poznámka', 'Nota'] };
 const chLabel = (c) => L(...(CH[c] || [c, c]));
 function ensureLog(j) {
   if (!Array.isArray(j.log)) {
@@ -332,6 +332,27 @@ function ensureLog(j) {
   }
   return j.log;
 }
+/* ---------- Estado automático ----------
+   Solo avanza (nunca retrocede) y no toca los descartados. Sasha siempre puede cambiarlo a mano. */
+function setStatus(j, st, auto = true) {
+  if (j.st === 7 && auto) return false;
+  if (auto && st <= j.st) return false;
+  if (st === j.st) return false;
+  j.st = st;
+  ensureLog(j).push({ id: uid(), at: new Date().toISOString(), dir: 'note', ch: 'status', st, auto, text: '' });
+  save();
+  if (auto) toast(L('Stav sa zmenil: ', 'Estado cambiado a: ') + ST[st]);
+  return true;
+}
+/* Al poner fecha o confirmar la cita: si aún no hay presupuesto es una visita; si ya lo había, el cliente ha aceptado */
+const statusOnBooking = (j) => (j.st < 1 ? setStatus(j, 1) : j.st === 2 ? setStatus(j, 3) : false);
+/* El día del trabajo pasa a "En curso"; los días anteriores no cuentan */
+function dailyStatuses() {
+  const td = todayISO();
+  for (const j of S.jobs) if (j.st === 3 && j.date && j.date <= td) { j.st = 4; ensureLog(j).push({ id: uid(), at: new Date().toISOString(), dir: 'note', ch: 'status', st: 4, auto: true, text: '' }); save(); }
+}
+/* Trabajos con fecha pasada que siguen "En curso": se pregunta en Hoy */
+const askDone = () => { const td = todayISO(); return S.jobs.filter((j) => j.st === 4 && j.date && j.date < td && j.askedOn !== td).sort(byWhen); };
 function logAdd(j, dir, ch, text) { ensureLog(j).push({ id: uid(), at: new Date().toISOString(), dir, ch, text: String(text || '') }); save(); }
 const fmtWhen = (at) => { const d = new Date(at); if (isNaN(d)) return ''; return L(d.getDate() + '. ' + (d.getMonth() + 1) + '.', d.getDate() + '/' + (d.getMonth() + 1)) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 function logHTML(items, withJob) {
@@ -339,7 +360,7 @@ function logHTML(items, withJob) {
   return `<div class="log">${items.slice().sort((a, b) => new Date(b.e.at) - new Date(a.e.at)).map(({ e, j }) => {
     const dirTxt = e.dir === 'out' ? L('odoslané', 'enviado') : e.dir === 'in' ? L('prijaté', 'recibido') : '';
     const arrow = e.dir === 'out' ? '↗' : e.dir === 'in' ? '↙' : '•';
-    const body = e.ch === 'call' && !e.text ? L('Hovor zo appky', 'Llamada desde la app') : e.text;
+    const body = e.ch === 'status' ? (ST[e.st] || '') + (e.auto ? L(' (automaticky)', ' (automático)') : '') : e.ch === 'call' && !e.text ? L('Hovor zo appky', 'Llamada desde la app') : e.text;
     return `<div class="log-item ${e.dir}"><div class="log-head"><span><span aria-hidden="true">${arrow}</span> <strong>${esc(chLabel(e.ch))}</strong>${dirTxt ? ' ' + dirTxt : ''}${withJob ? ` · <a href="#ficha/${j.id}">${esc(withJob(j))}</a>` : ''}</span><span class="muted">${esc(fmtWhen(e.at))}<button class="x small-x" data-dellog="${j.id}:${e.id}" aria-label="${L('Zmazať záznam', 'Borrar entrada')}">×</button></span></div>${body ? `<div class="log-text" lang="es">${esc(body)}</div>` : ''}</div>`;
   }).join('')}</div>`;
 }
@@ -432,10 +453,13 @@ const SCREENS = {
     setHead(cap(longDate(td)), n
       ? L('Dnes: ' + n + (n === 1 ? ' zákazka' : n < 5 ? ' zákazky' : ' zákaziek'), n + (n === 1 ? ' trabajo hoy' : ' trabajos hoy'))
       : L('Dnes nemáš žiadnu zákazku', 'Hoy no hay trabajos'), false);
+    dailyStatuses();
+    const ask = askDone();
     const pend = S.jobs.filter((j) => j.st === 0 || j.st === 1 || j.st === 5).sort(byWhen);
     const miss = missingSettings();
     const days = S.settings.lastBackup ? Math.floor((Date.now() - new Date(S.settings.lastBackup).getTime()) / 86400000) : null;
     let out = '';
+    if (ask.length) out += `<section class="stack"><h2>${L('Je to hotové?', '¿Está terminado?')}</h2>${ask.map((j) => `<div class="ask"><button class="link-btn" style="padding:0;text-align:left;min-height:0" data-open="${j.id}"><strong>${esc(LANG === 'es' ? j.title : kindLabel(j.kind))}</strong><br><span class="muted small">${esc(placeText(j))} · ${esc(whenText(j))}</span></button><div class="grid2"><button class="btn orange" data-done="${j.id}">${L('Áno, na zaplatenie', 'Sí, por cobrar')}</button><button class="btn ghost" data-notyet="${j.id}">${L('Ešte nie', 'Todavía no')}</button></div></div>`).join('')}</section>`;
     if (miss.length) out += `<div class="banner warn"><span>${L('Na cenové ponuky chýbajú údaje', 'Faltan datos del negocio para los presupuestos')}: ${esc(miss.join(', '))}.</span><button class="link-btn" data-go="ajustes">${L('Doplniť', 'Rellenar')}</button></div>`;
     if (!S.jobs.length) {
       out += `<div class="empty"><p>${L('Zatiaľ nemáš uložené žiadne zákazky.', 'Aún no hay trabajos guardados.')}</p><p class="small">${L('Keď ti príde objednávka cez WhatsApp, skopíruj správu a stlač <strong>Nová</strong>.', 'Cuando te llegue un pedido por WhatsApp, cópialo y pulsa <strong>Nuevo</strong>.')}</p><button class="btn orange" data-go="nuevo">${L('Nová zákazka', 'Nuevo trabajo')}</button></div>`;
@@ -712,12 +736,14 @@ $('#back').addEventListener('click', () => {
 window.addEventListener('hashchange', () => { sessionStorage.setItem('mvp:nav', '1'); render(); });
 
 document.addEventListener('click', async (e) => {
-  const el = e.target.closest('[data-go],[data-open],[data-act],[data-lang],[data-dellog],[data-filter],[data-week],[data-iva],[data-delline],[data-delphoto]');
+  const el = e.target.closest('[data-go],[data-open],[data-act],[data-lang],[data-dellog],[data-done],[data-notyet],[data-filter],[data-week],[data-iva],[data-delline],[data-delphoto]');
   if (!el) return;
   const { screen, id } = route();
   const j = id ? jobById(id) : null;
   if (el.dataset.go) return go(el.dataset.go);
   if (el.dataset.open) return go('ficha/' + el.dataset.open);
+  if (el.dataset.done) { const jj = jobById(el.dataset.done); if (jj) setStatus(jj, 5); return render(); }
+  if (el.dataset.notyet) { const jj = jobById(el.dataset.notyet); if (jj) { jj.askedOn = todayISO(); save(); } return render(); }
   if (el.dataset.dellog) {
     const [jid, eid] = el.dataset.dellog.split(':'); const jj = jobById(jid); if (!jj) return;
     if (!confirm(L('Zmazať tento záznam z histórie?', '¿Borrar esta entrada del historial?'))) return;
@@ -739,7 +765,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('input', (e) => {
   const el = e.target; const { id } = route(); const j = id ? jobById(id) : null;
   if (el.id === 'paste') { S.pasteText = el.value; return; }
-  if (el.id === 'compose' && j) { S.compose = { id: j.id, text: el.value }; return; }
+  if (el.id === 'compose' && j) { S.compose = { id: j.id, text: el.value, tpl: S.compose && S.compose.id === j.id ? S.compose.tpl : '' }; return; }
   if (el.id === 'logIn') { S.logDraft = el.value; return; }
   if (el.id === 'search') { S.search = el.value; const scroll = el.selectionStart; render(); const s = $('#search'); s.focus(); s.setSelectionRange(scroll, scroll); return; }
   if (el.dataset.draft && S.draft) { S.draft[el.dataset.draft] = el.value; return; }
@@ -760,8 +786,9 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', async (e) => {
   const el = e.target; const { screen, id } = route(); const j = id ? jobById(id) : null;
   if (el.dataset.job && j && (el.tagName === 'SELECT' || el.type === 'date' || el.type === 'time')) {
-    j[el.dataset.job] = el.dataset.job === 'st' ? Number(el.value) : el.value;
-    if (el.dataset.job === 'date' && el.value && j.st === 0) j.st = 1;
+    if (el.dataset.job === 'st') { setStatus(j, Number(el.value), false); render(); return; }
+    j[el.dataset.job] = el.value;
+    if (el.dataset.job === 'date' && el.value) { statusOnBooking(j); if (j.st === 3 && el.value <= todayISO()) setStatus(j, 4); }
     save(); render(); return;
   }
   if (el.dataset.draft && S.draft && el.tagName === 'SELECT') { S.draft[el.dataset.draft] = el.value; return; }
@@ -779,7 +806,7 @@ document.addEventListener('change', async (e) => {
   }
   if (el.id === 'tpl' && j) {
     const tp = TEMPLATES.find((x) => x[0] === el.value); if (!tp) return;
-    const txt = tp[2](j, S.settings); S.compose = { id: j.id, text: txt }; $('#compose').value = txt; $('#compose').focus(); return;
+    const txt = tp[2](j, S.settings); S.compose = { id: j.id, text: txt, tpl: tp[0] }; $('#compose').value = txt; $('#compose').focus(); return;
   }
   if (el.id === 'addConcept' && j) {
     if (el.value === '') return;
@@ -814,14 +841,14 @@ const ACTIONS = {
   sendWa(j) {
     const txt = (($('#compose') || {}).value || '').trim();
     if (!txt) { toast(L('Najprv napíš alebo vyber správu.', 'Primero escribe o elige un mensaje.')); return; }
-    logAdd(j, 'out', 'whatsapp', txt); S.compose = null;
+    logAdd(j, 'out', 'whatsapp', txt); statusOnTemplate(j); S.compose = null;
     window.open('https://wa.me/' + (j.phone ? waNumber(j.phone) : '') + '?text=' + encodeURIComponent(txt), '_blank');
     render(); toast(L('Uložené do histórie. Odošli to vo WhatsAppe.', 'Apuntado en el historial. Termina de enviarlo en WhatsApp.'));
   },
   sendMail(j) {
     const txt = (($('#compose') || {}).value || '').trim();
     if (!txt) { toast(L('Najprv napíš alebo vyber správu.', 'Primero escribe o elige un mensaje.')); return; }
-    logAdd(j, 'out', 'email', txt); S.compose = null;
+    logAdd(j, 'out', 'email', txt); statusOnTemplate(j); S.compose = null;
     location.href = 'mailto:' + encodeURIComponent(j.email) + '?subject=' + encodeURIComponent(S.settings.biz + (j.title ? ': ' + j.title : '')) + '&body=' + encodeURIComponent(txt);
     render();
   },
@@ -877,7 +904,14 @@ const ACTIONS = {
   }
 };
 function logPdf(j) { logAdd(j, 'out', 'pdf', 'Presupuesto nº ' + j.quoteNo + ': ' + eur(sums(j).total)); }
-function markSent(j) { if (j.st < 2) { j.st = 2; save(); } }
+function markSent(j) { setStatus(j, 2); }
+/* Estado según el mensaje preparado que se envía */
+function statusOnTemplate(j) {
+  const tpl = S.compose && S.compose.id === j.id ? S.compose.tpl : '';
+  if (tpl === 'confirm') statusOnBooking(j);
+  else if (tpl === 'done') setStatus(j, 5);
+  else if (tpl === 'thanks') setStatus(j, 6);
+}
 function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
@@ -1113,6 +1147,7 @@ async function start() {
     S.pasteText = shared; S.draft = parseMsg(shared);
     history.replaceState(null, '', location.pathname + '#nuevo');
   }
+  dailyStatuses();
   render();
   autoCheckOrders();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

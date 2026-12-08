@@ -94,3 +94,6 @@ summary{font-weight:600;cursor:pointer;min-height:28px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .stats div{background:var(--teal-2);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--muted)}
 .stats .n{font-family:var(--slab);font-weight:700;font-size:20px;color:var(--ink);white-space:nowrap}
+.ask{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ask .link-btn{white-space:normal;font-weight:400;color:var(--ink)}
+.ask .link-btn strong{color:var(--teal)}
