@@ -27,8 +27,8 @@ Cloudflare Pages). Sin HTTPS no se puede instalar ni funciona sin conexión.
   estén vacíos, el PDF sale sin ellos.
 
 ## Idiomas
-- La app se ve en eslovaco o en español: Ajustes > Idioma. Se elige sola según el idioma
-  del móvil (español si el móvil está en español; si no, eslovaco) y se guarda por móvil.
+- La app se ve en eslovaco o en español: Ajustes > Idioma. Por defecto en español;
+  el eslovaco se elige en Ajustes y se guarda por móvil.
 - En eslovaco está todo lo que usa Michal.
 - Lo que ve el cliente va en español: PDF del presupuesto, presupuesto por texto de WhatsApp,
   respuesta rápida, y los textos de Ajustes marcados "po španielsky" (forma de pago, señal,

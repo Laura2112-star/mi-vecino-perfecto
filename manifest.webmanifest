@@ -1,8 +1,8 @@
 {
   "name": "Mi Vecino Perfecto",
   "short_name": "Mi Vecino",
-  "description": "Zákazky, kalendár a cenové ponuky. Funguje aj bez internetu.",
-  "lang": "sk",
+  "description": "Trabajos, agenda y presupuestos. Funciona sin conexión.",
+  "lang": "es",
   "start_url": "./#hoy",
   "scope": "./",
   "display": "standalone",
@@ -20,7 +20,7 @@
     "params": { "title": "title", "text": "text", "url": "url" }
   },
   "shortcuts": [
-    { "name": "Nová zákazka", "url": "./#nuevo", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Kalendár", "url": "./#agenda", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Nuevo trabajo", "url": "./#nuevo", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Agenda", "url": "./#agenda", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

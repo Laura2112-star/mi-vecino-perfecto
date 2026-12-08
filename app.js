@@ -2,12 +2,12 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 
 /* ---------- Constantes ---------- */
 /* Idioma de la pantalla: eslovaco (Michal) o español. Se guarda por móvil, no en la copia. */
 let LANG = (() => { try { const v = localStorage.getItem('mvp:lang'); if (v === 'es' || v === 'sk') return v; } catch (e) { /* sin localStorage */ }
-  return (navigator.languages || [navigator.language || '']).some((l) => /^es\b/i.test(l)) ? 'es' : 'sk'; })();
+  return 'es'; /* Por ahora la usa Sasha: español por defecto. El eslovaco se elige en Ajustes > Idioma. */ })();
 const L = (sk, es) => (LANG === 'es' ? es : sk);
 const TXT = {
   sk: {
