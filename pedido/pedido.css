@@ -1,0 +1,67 @@
+/* Mismo estilo que las apps de Laura: Figtree, tarjetas con borde fino, botones redondeados, cabecera con degradado.
+   Colores de Mi Vecino Perfecto (verde azulado y naranja). */
+:root{
+  --bg:#FFFFFF;--soft:#F6F8F8;--ink:#14201F;--ink2:#3F4D4C;--muted:#66736F;--rule:#E3E8E7;--line2:#EFF2F2;
+  --brand:#0f4c55;--brand-ink:#0B3A41;--accent:#c2490a;--tint:#E8F2F3;--warn-bg:#FFF1E6;--warn:#8A3407;--crit:#B3261E;--crit-bg:#FCE9E7;
+  --grad:linear-gradient(100deg,#0f4c55 0%,#1E7A73 52%,#c2490a 100%);
+  --f-body:"Figtree",Arial,Helvetica,sans-serif;--r:10px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--f-body)}
+.top{display:flex;justify-content:center;align-items:center;height:64px;border-bottom:1px solid var(--rule);padding-top:env(safe-area-inset-top,0px)}
+.wordmark{display:inline-flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink);font-size:26px;letter-spacing:-.02em;line-height:1}
+.wordmark b{font-weight:700}.wordmark span span{font-weight:400;color:var(--brand)}
+.wordmark i{display:block;height:2px;border-radius:1px;background:var(--grad)}
+.wrap{max-width:620px;margin:0 auto;padding:20px 16px 56px}
+.hero{background:var(--grad);color:#fff;border-radius:16px;padding:28px 24px;margin-bottom:18px}
+.eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:500;opacity:.9}
+.hero h1{font-size:clamp(32px,8vw,44px);font-weight:400;letter-spacing:-.045em;line-height:1.05;margin:10px 0 10px}
+.hero h1 .g{font-weight:600}
+.hero p{margin:0;font-size:16px;opacity:.95}
+.card{background:var(--bg);border:1px solid var(--rule);border-radius:var(--r);padding:20px}
+.promo{background:var(--warn-bg);color:var(--warn);border-radius:var(--r);padding:12px 16px;margin-bottom:18px;font-size:15px}
+.promo strong{color:var(--accent)}
+form{display:flex;flex-direction:column;gap:18px}
+.field{display:flex;flex-direction:column;gap:6px;border:0;margin:0;padding:0;min-width:0}
+label,legend,.lbl{font-size:13px;font-weight:600;color:var(--ink2);padding:0}
+legend{margin-bottom:8px}
+.req{color:var(--accent)}
+.opt{font-weight:400;color:var(--muted)}
+input:not([type=checkbox]):not([type=file]),select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);font:16px var(--f-body)}
+input:hover,select:hover,textarea:hover{border-color:#C9D2D0}
+textarea{resize:vertical}
+input[type=file]{font:14px var(--f-body);color:var(--muted)}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,.chips input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+[aria-invalid=true]{border-color:var(--crit)!important;background:var(--crit-bg)}
+fieldset[aria-invalid=true]{background:transparent;border-radius:8px;outline:1px solid var(--crit);outline-offset:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{position:relative;font-weight:500;color:var(--ink)}
+.chips input{position:absolute;opacity:0;width:1px;height:1px}
+.chips span{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--rule);border-radius:999px;background:var(--bg);font-size:14.5px;cursor:pointer}
+.chips span:hover{border-color:var(--muted)}
+.chips input:checked+span{background:var(--tint);border-color:var(--brand);color:var(--brand-ink);font-weight:600}
+.chips input:checked+span::before{content:"✓ ";white-space:pre}
+.help{margin:0;color:var(--muted);font-size:13px}
+.center{text-align:center}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--rule)}
+.check{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;font-weight:400;color:var(--ink)}
+.check input{width:22px;height:22px;margin:0;flex-shrink:0;accent-color:var(--brand)}
+a{color:var(--brand);font-weight:600;text-underline-offset:2px}
+.btn{min-height:50px;border:1px solid var(--brand);border-radius:999px;background:var(--brand);color:#fff;font:600 16px var(--f-body);cursor:pointer}
+.btn:hover{filter:brightness(1.12)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.error{margin:0;background:var(--crit-bg);color:var(--crit);border-radius:var(--r);padding:12px 16px;font-size:14px}
+.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.gracias{text-align:center;padding:24px 0;outline:none}
+.gracias h2{font-size:30px;font-weight:500;letter-spacing:-.02em;color:var(--brand);margin:0 0 10px}
+.gracias p{margin:0 0 8px}
+footer{padding:18px 0 0;text-align:center;font-size:13px}
+.doc h1{font-size:30px;font-weight:500;letter-spacing:-.03em;margin:0 0 6px}
+.doc h2{font-size:17px;font-weight:600;color:var(--brand);margin:22px 0 6px}
+.doc p{font-size:15px;margin:0}
+.drop{display:block;border:1.5px dashed var(--rule);border-radius:var(--r);padding:16px;text-align:center;color:var(--brand);background:var(--soft);font-size:15px;font-weight:600;cursor:pointer}
+.drop:hover{border-color:var(--brand)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:2px solid var(--brand);outline-offset:2px}

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pide tu presupuesto · Mi Vecino Perfecto</title>
+<meta name="description" content="Reparaciones y reformas en el noroeste de Madrid. Cuéntanos qué necesitas y te contestamos en menos de 24 horas.">
+<meta name="theme-color" content="#0f4c55">
+<link rel="icon" href="../icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="pedido.css">
+</head>
+<body>
+<div class="top">
+  <a class="wordmark" href="./"><span><b>Mi Vecino</b> <span>Perfecto</span></span><i></i></a>
+</div>
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">Noroeste de Madrid</div>
+  <h1>Pide tu <span class="g">presupuesto</span></h1>
+  <p>Reparaciones y reformas. Cuéntanos qué necesitas y te contestamos en menos de 24 horas.</p>
+</header>
+<main class="card">
+  <div id="promo" class="promo" hidden>
+    <strong>20 % de descuento</strong> en todo el presupuesto si reservas antes del 16 de diciembre un trabajo para enero o febrero.
+  </div>
+
+  <form id="form" novalidate>
+    <div class="field">
+      <label for="nombre">Nombre <span class="req">*</span></label>
+      <input id="nombre" name="nombre" autocomplete="name" required maxlength="80">
+    </div>
+    <div class="field">
+      <label for="telefono">Teléfono (WhatsApp) <span class="req">*</span></label>
+      <input id="telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel" required maxlength="30" placeholder="600 000 000">
+    </div>
+    <div class="field">
+      <label for="localidad">Localidad <span class="req">*</span></label>
+      <select id="localidad" name="localidad" required>
+        <option value="">Elige tu localidad</option>
+        <option>Las Rozas</option>
+        <option>Majadahonda</option>
+        <option>Pozuelo de Alarcón</option>
+        <option>Aravaca</option>
+        <option>Boadilla del Monte</option>
+        <option>Torrelodones</option>
+        <option>Galapagar</option>
+        <option>Collado Villalba</option>
+        <option>Villanueva de la Cañada</option>
+        <option>Villanueva del Pardillo</option>
+        <option>Hoyo de Manzanares</option>
+        <option>Otra</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="direccion">Dirección <span class="opt">(opcional, nos la puedes dar después)</span></label>
+      <input id="direccion" name="direccion" autocomplete="street-address" maxlength="150">
+    </div>
+
+    <fieldset class="field" id="servicios">
+      <legend>¿Qué necesitas? <span class="req">*</span></legend>
+      <div class="chips">
+        <label><input type="checkbox" name="servicios" value="Reparación / reforma"><span>Reparación / reforma</span></label>
+        <label><input type="checkbox" name="servicios" value="Albañilería"><span>Albañilería</span></label>
+        <label><input type="checkbox" name="servicios" value="Electricidad"><span>Electricidad</span></label>
+        <label><input type="checkbox" name="servicios" value="Fontanería"><span>Fontanería</span></label>
+        <label><input type="checkbox" name="servicios" value="Pladur"><span>Pladur</span></label>
+        <label><input type="checkbox" name="servicios" value="Suelos"><span>Suelos</span></label>
+        <label><input type="checkbox" name="servicios" value="Carpintería"><span>Carpintería</span></label>
+        <label><input type="checkbox" name="servicios" value="Impermeabilización"><span>Impermeabilización</span></label>
+        <label><input type="checkbox" name="servicios" value="Otro"><span>Otro</span></label>
+      </div>
+    </fieldset>
+
+    <div class="field">
+      <label for="descripcion">Cuéntanos el trabajo <span class="req">*</span></label>
+      <textarea id="descripcion" name="descripcion" rows="5" required maxlength="2000" placeholder="Ej.: Gotea el grifo de la cocina y hay humedad debajo del fregadero."></textarea>
+    </div>
+
+    <div class="field">
+      <span class="lbl">Fotos <span class="opt">(opcional, hasta 5)</span></span>
+      <label class="drop" for="fotos">📷 Añadir fotos<input id="fotos" type="file" accept="image/*" multiple></label>
+      <p class="help">Ayudan a darte un precio más ajustado. Evita que salgan personas o documentos.</p>
+      <div id="thumbs" class="thumbs"></div>
+    </div>
+
+    <fieldset class="field">
+      <legend>¿Cuándo te viene bien? <span class="opt">(opcional)</span></legend>
+      <div class="chips">
+        <label><input type="checkbox" name="cuando" value="Lo antes posible"><span>Lo antes posible</span></label>
+        <label><input type="checkbox" name="cuando" value="Enero"><span>Enero</span></label>
+        <label><input type="checkbox" name="cuando" value="Febrero"><span>Febrero</span></label>
+        <label><input type="checkbox" name="cuando" value="Mañanas"><span>Mañanas</span></label>
+        <label><input type="checkbox" name="cuando" value="Tardes"><span>Tardes</span></label>
+        <label><input type="checkbox" name="cuando" value="Indiferente"><span>Indiferente</span></label>
+      </div>
+    </fieldset>
+
+    <div class="trap" aria-hidden="true">
+      <label for="web">No rellenes este campo</label>
+      <input id="web" name="web" tabindex="-1" autocomplete="off">
+    </div>
+
+    <label class="check" for="privacidad">
+      <input id="privacidad" type="checkbox" required>
+      <span>He leído y acepto la <a href="privacidad.html" target="_blank">política de privacidad</a>. <span class="req">*</span></span>
+    </label>
+
+    <p id="error" class="error" role="alert" hidden></p>
+    <button id="enviar" class="btn" type="submit">Enviar pedido</button>
+    <p class="help center">Sin compromiso. Solo usamos tus datos para preparar tu presupuesto.</p>
+  </form>
+
+  <section id="gracias" class="gracias" hidden tabindex="-1">
+    <h2>¡Recibido!</h2>
+    <p>Te contactaremos en menos de 24 horas por teléfono o WhatsApp.</p>
+    <p id="graciasPromo" hidden>Si el trabajo es en enero o febrero, tienes el 20 % de descuento.</p>
+  </section>
+</main>
+
+<footer><a href="privacidad.html">Política de privacidad</a></footer>
+</div>
+<script src="config.js"></script>
+<script src="pedido.js"></script>
+</body>
+</html>
