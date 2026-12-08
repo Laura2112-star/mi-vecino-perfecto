@@ -2,7 +2,7 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 /* ---------- Constantes ---------- */
 /* Idioma de la pantalla: eslovaco (Michal) o español. Se guarda por móvil, no en la copia. */
@@ -273,7 +273,8 @@ function newJob(d) {
     kind: d.kind || 'Otro', title: d.title || d.kind || 'Trabajo', st: 0, date: d.date || '', h: '',
     notes: d.avail ? L('Môže: ', 'Disponibilidad: ') + d.avail : '', msg: d.msg || '',
     promo: null, iva: num(S.settings.ivaDefault), lines: [{ t: 'Material', e: '' }, { t: 'Mano de obra', e: '' }],
-    photos: [], quoteNo: '', quoteDate: '', quoteNotes: ''
+    photos: [], quoteNo: '', quoteDate: '', quoteNotes: '',
+    log: d.msg ? [{ id: uid(), at: d.at || new Date().toISOString(), dir: 'in', ch: d.ch || 'whatsapp', text: d.msg }] : []
   };
 }
 const statusBadge = (j) => `<span class="badge" style="background:${COL[j.st][0]};color:${COL[j.st][1]}">${esc(ST_SHORT[j.st])}</span>`;
@@ -305,7 +306,7 @@ function setHead(h, sub, back) {
   $('#back').setAttribute('aria-label', L('Späť', 'Volver'));
 }
 function renderTabs(screen) {
-  const active = { ficha: 'trabajos', presupuesto: 'trabajos', copia: 'ajustes' }[screen] || screen;
+  const active = { ficha: 'trabajos', presupuesto: 'trabajos', clientes: 'trabajos', cliente: 'trabajos', copia: 'ajustes' }[screen] || screen;
   $('#tabs').innerHTML = TAB_LIST().map(([id, label]) => `<button data-go="${id}" ${active === id ? 'aria-current="page"' : ''}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[id]}"/></svg>${label}</button>`).join('');
 }
 const photoURLs = new Map();
@@ -319,7 +320,109 @@ function render() {
   if (screen === 'ficha') loadPhotos(id);
 }
 
+/* ---------- Historial de mensajes ---------- */
+/* La app no puede leer WhatsApp ni el correo: apunta sola lo que se envía desde aquí,
+   y lo que contesta el cliente se pega a mano. */
+const CH = { whatsapp: ['WhatsApp', 'WhatsApp'], email: ['E-mail', 'Correo'], call: ['Hovor', 'Llamada'], pdf: ['Ponuka PDF', 'Presupuesto PDF'], web: ['Web', 'Web'], note: ['Poznámka', 'Nota'] };
+const chLabel = (c) => L(...(CH[c] || [c, c]));
+function ensureLog(j) {
+  if (!Array.isArray(j.log)) {
+    j.log = [];
+    if (j.msg) j.log.push({ id: uid(), at: (j.createdAt || todayISO()) + 'T09:00:00', dir: 'in', ch: j.webId ? 'web' : 'whatsapp', text: j.msg });
+  }
+  return j.log;
+}
+function logAdd(j, dir, ch, text) { ensureLog(j).push({ id: uid(), at: new Date().toISOString(), dir, ch, text: String(text || '') }); save(); }
+const fmtWhen = (at) => { const d = new Date(at); if (isNaN(d)) return ''; return L(d.getDate() + '. ' + (d.getMonth() + 1) + '.', d.getDate() + '/' + (d.getMonth() + 1)) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+function logHTML(items, withJob) {
+  if (!items.length) return `<p class="muted small">${L('Zatiaľ žiadne správy.', 'Todavía no hay mensajes.')}</p>`;
+  return `<div class="log">${items.slice().sort((a, b) => new Date(b.e.at) - new Date(a.e.at)).map(({ e, j }) => {
+    const dirTxt = e.dir === 'out' ? L('odoslané', 'enviado') : e.dir === 'in' ? L('prijaté', 'recibido') : '';
+    const arrow = e.dir === 'out' ? '↗' : e.dir === 'in' ? '↙' : '•';
+    const body = e.ch === 'call' && !e.text ? L('Hovor zo appky', 'Llamada desde la app') : e.text;
+    return `<div class="log-item ${e.dir}"><div class="log-head"><span><span aria-hidden="true">${arrow}</span> <strong>${esc(chLabel(e.ch))}</strong>${dirTxt ? ' ' + dirTxt : ''}${withJob ? ` · <a href="#ficha/${j.id}">${esc(withJob(j))}</a>` : ''}</span><span class="muted">${esc(fmtWhen(e.at))}<button class="x small-x" data-dellog="${j.id}:${e.id}" aria-label="${L('Zmazať záznam', 'Borrar entrada')}">×</button></span></div>${body ? `<div class="log-text" lang="es">${esc(body)}</div>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+
+/* ---------- Mensajes preparados (en español, para el cliente) ---------- */
+const firstName = (j) => { const n = String(j.name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0]; return n ? ' ' + n : ''; };
+const dateEs = (s) => { const d = parseISO(s); return TXT.es.DAYS[d.getDay()] + ' ' + d.getDate() + ' de ' + TXT.es.MES[d.getMonth()]; };
+const TEMPLATES = [
+  ['data', ['Poprosiť o údaje', 'Pedir los datos'], (j, p) => p.waReply],
+  ['photos', ['Poprosiť o fotky', 'Pedir fotos'], (j) => `Hola${firstName(j)}, ¿me puedes mandar un par de fotos de lo que hay que hacer? Así llevo el material adecuado y te puedo dar precio antes. ¡Gracias!`],
+  ['confirm', ['Potvrdiť termín', 'Confirmar cita'], (j, p) => `Hola${firstName(j)}, te confirmo la cita el ${j.date ? dateEs(j.date) : '[día]'}${j.h ? ' a las ' + j.h : ''}${j.addr ? ' en ' + j.addr : ''}. Si necesitas cambiarla, avísame. Un saludo, ${p.owner || p.biz}.`],
+  ['reminder', ['Pripomenúť deň vopred', 'Recordatorio (el día antes)'], (j) => `Hola${firstName(j)}, te recuerdo que mañana${j.date ? ', ' + dateEs(j.date) + ',' : ''} paso por tu casa${j.h ? ' a las ' + j.h : ''}. ¡Hasta mañana!`],
+  ['onway', ['Som na ceste', 'Voy de camino'], (j) => `Hola${firstName(j)}, voy de camino. Llego en unos 20 minutos.`],
+  ['late', ['Meškám', 'Llego un poco tarde'], (j) => `Hola${firstName(j)}, perdona, voy con un poco de retraso. Llego en unos 15 minutos.`],
+  ['followup', ['Pripomenúť ponuku', 'Seguimiento del presupuesto'], (j, p) => {
+    const promo = p.promoOn && promoOn(j) && todayISO() <= p.promoBookBy ? ` Recuerda que si lo reservas antes del ${fmtDate(iso(addDays(parseISO(p.promoBookBy), 1)))} tienes un ${p.promoPct} % de descuento.` : '';
+    return `Hola${firstName(j)}, ¿pudiste ver el presupuesto${j.quoteNo ? ' nº ' + j.quoteNo : ''}? Si tienes cualquier duda, dime.${promo}`;
+  }],
+  ['done', ['Hotovo, platba', 'Trabajo terminado y cobro'], (j, p) => `Hola${firstName(j)}, el trabajo está terminado. El total es ${eur(sums(j).total)}${p.payment ? '. Puedes pagar por ' + p.payment : ''}. ¡Muchas gracias por confiar en ${p.biz}!`],
+  ['thanks', ['Poďakovať za platbu', 'Gracias por el pago'], (j) => `Hola${firstName(j)}, recibido el pago. ¡Muchas gracias! Para cualquier otra cosa en casa, aquí me tienes.`]
+];
+
+/* ---------- Clientes (se forman solos a partir de los pedidos) ---------- */
+const clientKey = (j) => {
+  const d = digits(j.phone).slice(-9);
+  if (d.length === 9) return 'p' + d;
+  const n = String(j.name || '').toLowerCase().replace(/\(.*?\)/g, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return n ? 'n' + n : '';
+};
+function clientsList() {
+  const m = new Map();
+  for (const j of S.jobs) {
+    const k = clientKey(j); if (!k) continue;
+    if (!m.has(k)) m.set(k, { key: k, jobs: [] });
+    m.get(k).jobs.push(j);
+  }
+  return [...m.values()].map((c) => {
+    c.jobs.sort((a, b) => (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || ''));
+    const pick = (f) => (c.jobs.find((j) => String(j[f] || '').trim()) || {})[f] || '';
+    Object.assign(c, { name: pick('name'), phone: pick('phone'), email: pick('email'), zone: pick('zone'), addr: pick('addr') });
+    c.paid = c.jobs.filter((j) => j.st === 6).reduce((a, j) => a + sums(j).total, 0);
+    c.due = c.jobs.filter((j) => j.st === 5).reduce((a, j) => a + sums(j).total, 0);
+    c.last = c.jobs.map((j) => [j.date || '', j.createdAt || '', ...ensureLog(j).map((e) => String(e.at).slice(0, 10))]).flat().sort().pop() || '';
+    return c;
+  });
+}
+const clientByKey = (k) => clientsList().find((c) => c.key === k);
+const nJobs = (n) => L(n + (n === 1 ? ' zákazka' : n < 5 ? ' zákazky' : ' zákaziek'), n + (n === 1 ? ' pedido' : ' pedidos'));
+
+const listSwitch = (cur) => `<div class="grid2"><button class="seg" data-go="trabajos" aria-pressed="${cur === 'trabajos'}">${L('Zákazky', 'Pedidos')}</button><button class="seg" data-go="clientes" aria-pressed="${cur === 'clientes'}">${L('Zákazníci', 'Clientes')}</button></div>`;
+
 const SCREENS = {
+  clientes() {
+    const all = clientsList();
+    setHead(L('Zákazníci', 'Clientes'), L('Spolu: ' + all.length, all.length + ' clientes'), false);
+    const q = S.search.trim().toLowerCase();
+    const list = all.filter((c) => !q || [c.name, c.phone, c.zone, c.addr, c.email].join(' ').toLowerCase().includes(q)).sort((a, b) => b.last.localeCompare(a.last));
+    return `${listSwitch('clientes')}
+      <input class="in" type="search" id="search" placeholder="${L('Hľadať meno, telefón, obec…', 'Buscar por nombre, teléfono, zona…')}" value="${esc(S.search)}" aria-label="${L('Hľadať', 'Buscar')}">
+      <div>${list.length ? list.map((c) => `<button class="list-item" data-go="cliente/${c.key}"><span class="l"><span class="t">${esc(c.name || c.phone || L('Bez mena', 'Sin nombre'))}</span><span class="muted" style="font-size:15px">${esc([c.zone, c.phone].filter(Boolean).join(' · '))}</span><span class="muted small">${esc(nJobs(c.jobs.length))}${c.last ? ' · ' + L('naposledy ', 'último ') + esc(skDate(c.last)) : ''}</span></span><span class="amount">${c.due ? eur(c.due) : ''}</span></button>`).join('') : `<p class="muted">${L('Zatiaľ žiadni zákazníci. Vytvoria sa sami z objednávok.', 'Aún no hay clientes. Se crean solos con cada pedido.')}</p>`}</div>`;
+  },
+
+  cliente(key) {
+    const c = clientByKey(key);
+    if (!c) { setHead(L('Zákazník sa nenašiel', 'Cliente no encontrado'), '', true); return ''; }
+    setHead(c.name || c.phone || L('Zákazník', 'Cliente'), [c.zone, nJobs(c.jobs.length)].filter(Boolean).join(' · '), true);
+    const logs = c.jobs.flatMap((j) => ensureLog(j).map((e) => ({ e, j })));
+    return `<div class="grid3">
+        <button class="btn ghost" data-act="clientCall" ${c.phone ? '' : 'disabled'}>${L('Volať', 'Llamar')}</button>
+        <button class="btn ghost" data-act="clientWa" ${c.phone ? '' : 'disabled'}>WhatsApp</button>
+        <button class="btn" data-act="clientNew">${L('Nová zákazka', 'Nuevo pedido')}</button>
+      </div>
+      <div class="stack small">
+        ${c.phone ? `<div><span class="muted">${L('Telefón', 'Teléfono')}:</span> <strong>${esc(c.phone)}</strong></div>` : ''}
+        ${c.email ? `<div><span class="muted">${L('E-mail', 'Correo')}:</span> ${esc(c.email)}</div>` : ''}
+        ${c.addr || c.zone ? `<div><span class="muted">${L('Adresa', 'Dirección')}:</span> ${esc([c.addr, c.zone].filter(Boolean).join(', '))}</div>` : ''}
+      </div>
+      <div class="stats"><div><span class="n">${c.jobs.length}</span><span>${L('zákazky', 'pedidos')}</span></div><div><span class="n">${eur(c.paid)}</span><span>${L('zaplatené', 'cobrado')}</span></div><div><span class="n" style="color:${c.due ? '#a3400c' : 'inherit'}">${eur(c.due)}</span><span>${L('nezaplatené', 'por cobrar')}</span></div></div>
+      <section><h2>${L('Zákazky', 'Pedidos')}</h2>${c.jobs.map(rowHTML).join('')}</section>
+      <section class="stack"><h2>${L('Všetky správy', 'Todos los mensajes')}</h2>${logHTML(logs, (j) => { const x = LANG === 'es' ? j.title : kindLabel(j.kind); return x.length > 40 ? x.slice(0, 38).trim() + '…' : x; })}</section>
+      <p class="help">${L('Údaje zákazníka sa menia v karte zákazky.', 'Los datos del cliente se cambian en la ficha de cada pedido.')}</p>`;
+  },
+
   hoy() {
     const td = todayISO();
     const today = S.jobs.filter((j) => j.date === td && j.st < 7).sort(byWhen);
@@ -355,7 +458,8 @@ const SCREENS = {
     const groups = [(j) => j.st < 6, (j) => j.st >= 2 && j.st <= 5, (j) => j.st >= 6];
     const q = S.search.trim().toLowerCase();
     const list = S.jobs.filter(groups[S.filter]).filter((j) => !q || [j.name, j.zone, j.title, kindLabel(j.kind), j.phone, j.addr, j.notes].join(' ').toLowerCase().includes(q)).sort(byWhen);
-    return `<input class="in" type="search" id="search" placeholder="${L('Hľadať meno, obec, prácu…', 'Buscar por nombre, zona, trabajo…')}" value="${esc(S.search)}" aria-label="${L('Hľadať', 'Buscar')}">
+    return `${listSwitch('trabajos')}
+      <input class="in" type="search" id="search" placeholder="${L('Hľadať meno, obec, prácu…', 'Buscar por nombre, zona, trabajo…')}" value="${esc(S.search)}" aria-label="${L('Hľadať', 'Buscar')}">
       <div class="grid3">${[L('Otvorené', 'Abiertos'), L('Na uzavretie', 'Por cerrar'), L('Hotové', 'Terminados')].map((l, i) => `<button class="seg" data-filter="${i}" aria-pressed="${S.filter === i}">${l}</button>`).join('')}</div>
       <div id="joblist">${list.length ? list.map(rowHTML).join('') : `<p class="muted">${L('V tejto skupine nie sú žiadne zákazky.', 'No hay trabajos en este grupo.')}</p>`}</div>`;
   },
@@ -391,6 +495,7 @@ const SCREENS = {
     if (d) {
       out += `<div class="stack">
         ${d.found && d.found.length ? `<div class="found">${L('Našiel som', 'He encontrado')}: ${esc(d.found.map(foundLabel).join(', '))}. ${L('Skontroluj a oprav, čo treba.', 'Revisa y corrige lo que haga falta.')}</div>` : d.msg ? `<div class="found">${L('Nenašiel som jasné údaje. Doplň ich ručne.', 'No he encontrado datos claros. Rellena a mano lo que falte.')}</div>` : ''}
+        ${knownClientHTML(d)}
         ${draftField('name', L('Zákazník', 'Cliente'), d.name)}
         ${draftField('phone', L('Telefón', 'Teléfono'), d.phone, 'tel')}
         ${draftField('zone', L('Obec', 'Zona'), d.zone, 'text', 'zones')}
@@ -426,14 +531,16 @@ const SCREENS = {
       <div class="stack">
         ${jobField(j, 'name', L('Zákazník', 'Cliente'))}
         ${jobField(j, 'phone', L('Telefón', 'Teléfono'), 'tel')}
+        ${jobField(j, 'email', L('E-mail', 'Correo'), 'email')}
         ${jobField(j, 'zone', L('Obec', 'Zona'), 'text', 'zones')}
         ${jobField(j, 'addr', L('Adresa', 'Dirección'))}
+        ${clientLinkHTML(j)}
         <label class="f inline">${L('Druh', 'Tipo')}<select class="in" data-job="kind">${kindOptions(j.kind)}</select></label>
         ${jobField(j, 'title', L('Práca (ES)', 'Trabajo'))}
         <datalist id="zones">${zonesList().map((z) => `<option value="${esc(z)}">`).join('')}</datalist>
       </div>
       <label class="f">${L('Poznámky', 'Notas')}<textarea class="in" data-job="notes" rows="3">${esc(j.notes)}</textarea></label>
-      ${j.msg ? `<details><summary>${L('Pôvodná správa (po španielsky)', 'Mensaje original')}</summary><div class="msg-orig" lang="es">${esc(j.msg)}</div></details>` : ''}
+      ${messagesHTML(j)}
       <div class="stack">
         <h2>${L('Fotky', 'Fotos')}</h2>
         <div class="photos" id="photos">${j.photos.map((p) => `<figure data-photo="${p}"><img alt="${L('Fotka zákazky', 'Foto del trabajo')}"><button class="del" data-delphoto="${p}" aria-label="${L('Zmazať fotku', 'Borrar foto')}">×</button></figure>`).join('')}</div>
@@ -548,6 +655,37 @@ function totalsHTML(j) {
     <div class="grand"><span>${L('Spolu', 'Total')}</span><span>${eur(s.total)}</span></div>`;
 }
 
+/* Si el mensaje es de un cliente que ya existe, completa lo que falte con sus datos */
+function fillFromClient(d) {
+  const k = clientKey(d); const c = k && clientByKey(k);
+  if (!c) return d;
+  for (const f of ['zone', 'addr', 'email']) if (!d[f] && c[f]) d[f] = c[f];
+  if (c.name && (!d.name || c.name.toLowerCase().startsWith(d.name.toLowerCase()))) d.name = c.name.replace(/\s*\(.*?\)\s*/g, ' ').trim() || c.name;
+  return d;
+}
+const knownClientHTML = (d) => {
+  const k = clientKey(d); const c = k && clientByKey(k);
+  return c ? `<div class="found">${L('Známy zákazník', 'Cliente conocido')}: <strong>${esc(c.name || c.phone)}</strong>, ${esc(nJobs(c.jobs.length))} ${L('predtým', 'antes')}. <a href="#cliente/${c.key}">${L('Pozrieť', 'Ver ficha')}</a></div>` : '';
+};
+const clientLinkHTML = (j) => {
+  const k = clientKey(j); const c = k && clientByKey(k);
+  return c ? `<button class="link-btn" style="align-self:flex-start;padding:0" data-go="cliente/${c.key}">${L('Karta zákazníka', 'Ver ficha del cliente')} (${esc(nJobs(c.jobs.length))})</button>` : '';
+};
+function messagesHTML(j) {
+  const draft = S.compose && S.compose.id === j.id ? S.compose.text : '';
+  return `<section class="stack"><h2>${L('Správy zákazníkovi', 'Mensajes al cliente')}</h2>
+      <label class="f">${L('Pripravená správa', 'Mensaje preparado')}<select class="in" id="tpl"><option value="">${L('Vybrať…', 'Elegir…')}</option>${TEMPLATES.map((x) => `<option value="${x[0]}">${esc(L(x[1][0], x[1][1]))}</option>`).join('')}</select></label>
+      <textarea class="in" id="compose" rows="4" lang="es" placeholder="${L('Vyber správu alebo napíš vlastnú (po španielsky).', 'Elige un mensaje o escribe el tuyo.')}">${esc(draft)}</textarea>
+      <div class="grid2"><button class="btn" data-act="sendWa" ${j.phone ? '' : 'disabled'}>${L('Poslať cez WhatsApp', 'Enviar por WhatsApp')}</button><button class="btn ghost" data-act="sendMail" ${j.email ? '' : 'disabled'}>${L('Poslať e-mailom', 'Enviar por correo')}</button></div>
+    </section>
+    <section class="stack"><h2>${L('História', 'Historial')}</h2>
+      <p class="help">${L('Čo pošleš z appky, uloží sa samo. Appka nevie čítať WhatsApp ani e-mail, takže odpoveď zákazníka sem vlož ručne.', 'Lo que envías desde la app se apunta solo. La app no puede leer tu WhatsApp ni tu correo: cuando el cliente conteste, copia su mensaje y pégalo aquí.')}</p>
+      <textarea class="in" id="logIn" rows="2" lang="es" placeholder="${L('Vlož odpoveď zákazníka alebo poznámku', 'Pega la respuesta del cliente o apunta una nota')}">${esc(S.logDraft || '')}</textarea>
+      <div class="row"><select class="in" id="logCh" style="flex:1"><option value="whatsapp">${L('WhatsApp prijatý', 'WhatsApp recibido')}</option><option value="email">${L('E-mail prijatý', 'Correo recibido')}</option><option value="call">${L('Hovor', 'Llamada')}</option><option value="note">${L('Poznámka', 'Nota')}</option></select><button class="btn" style="width:auto" data-act="addLog">${L('Uložiť', 'Guardar')}</button></div>
+      ${logHTML(ensureLog(j).map((e) => ({ e, j })), null)}
+    </section>`;
+}
+
 async function loadPhotos(id) {
   const j = jobById(id); if (!j) return;
   for (const p of j.photos) {
@@ -574,12 +712,17 @@ $('#back').addEventListener('click', () => {
 window.addEventListener('hashchange', () => { sessionStorage.setItem('mvp:nav', '1'); render(); });
 
 document.addEventListener('click', async (e) => {
-  const el = e.target.closest('[data-go],[data-open],[data-act],[data-lang],[data-filter],[data-week],[data-iva],[data-delline],[data-delphoto]');
+  const el = e.target.closest('[data-go],[data-open],[data-act],[data-lang],[data-dellog],[data-filter],[data-week],[data-iva],[data-delline],[data-delphoto]');
   if (!el) return;
   const { screen, id } = route();
   const j = id ? jobById(id) : null;
   if (el.dataset.go) return go(el.dataset.go);
   if (el.dataset.open) return go('ficha/' + el.dataset.open);
+  if (el.dataset.dellog) {
+    const [jid, eid] = el.dataset.dellog.split(':'); const jj = jobById(jid); if (!jj) return;
+    if (!confirm(L('Zmazať tento záznam z histórie?', '¿Borrar esta entrada del historial?'))) return;
+    jj.log = ensureLog(jj).filter((x) => x.id !== eid); save(); return render();
+  }
   if (el.dataset.lang) { LANG = el.dataset.lang; try { localStorage.setItem('mvp:lang', LANG); } catch (e) { /* nada */ } applyLang(); S.draft = null; return render(); }
   if (el.dataset.filter) { S.filter = Number(el.dataset.filter); return render(); }
   if (el.dataset.week) { S.weekOffset = el.dataset.week === '0' ? 0 : S.weekOffset + Number(el.dataset.week); return render(); }
@@ -596,6 +739,8 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('input', (e) => {
   const el = e.target; const { id } = route(); const j = id ? jobById(id) : null;
   if (el.id === 'paste') { S.pasteText = el.value; return; }
+  if (el.id === 'compose' && j) { S.compose = { id: j.id, text: el.value }; return; }
+  if (el.id === 'logIn') { S.logDraft = el.value; return; }
   if (el.id === 'search') { S.search = el.value; const scroll = el.selectionStart; render(); const s = $('#search'); s.focus(); s.setSelectionRange(scroll, scroll); return; }
   if (el.dataset.draft && S.draft) { S.draft[el.dataset.draft] = el.value; return; }
   if (el.dataset.job && j && el.tagName !== 'SELECT' && el.type !== 'date' && el.type !== 'time') {
@@ -632,6 +777,10 @@ document.addEventListener('change', async (e) => {
     save(); if (k === 'ordersUrl' && el.value.trim()) fetchOrders(true);
     if (el.type === 'checkbox' || REQUIRED.some(([r]) => r === k)) render(); return;
   }
+  if (el.id === 'tpl' && j) {
+    const tp = TEMPLATES.find((x) => x[0] === el.value); if (!tp) return;
+    const txt = tp[2](j, S.settings); S.compose = { id: j.id, text: txt }; $('#compose').value = txt; $('#compose').focus(); return;
+  }
   if (el.id === 'addConcept' && j) {
     if (el.value === '') return;
     j.lines.push({ t: el.value === 'free' ? '' : CONCEPTS[Number(el.value)][1], e: '' }); save(); render();
@@ -651,7 +800,7 @@ const ACTIONS = {
   parse() {
     const t = ($('#paste') || {}).value || S.pasteText;
     if (!t.trim()) { toast(L('Najprv vlož správu od zákazníka.', 'Primero pega el mensaje del cliente.')); return; }
-    S.pasteText = t; S.draft = parseMsg(t); render();
+    S.pasteText = t; S.draft = fillFromClient(parseMsg(t)); render();
     const first = document.querySelector('[data-draft="name"]'); if (first) first.scrollIntoView({ block: 'start', behavior: 'smooth' });
   },
   manual() { S.draft = { name: '', phone: '', zone: '', addr: '', kind: 'Otro', title: '', date: '', avail: '', found: [], msg: S.pasteText.trim() }; render(); },
@@ -661,7 +810,35 @@ const ACTIONS = {
     go('ficha/' + job.id); toast(L('Zákazka uložená. Keď budeš vedieť, doplň deň a čas.', 'Trabajo guardado. Ponle día y hora cuando lo sepas.'));
   },
   async copyReply() { try { await navigator.clipboard.writeText(S.settings.waReply); toast(L('Skopírované. Vlož to do WhatsApp Business.', 'Copiada. Pégala en WhatsApp Business.')); } catch (e) { toast(L('Nepodarilo sa skopírovať.', 'No se ha podido copiar.')); } },
-  call(j) { location.href = 'tel:' + digits(j.phone); },
+  call(j) { logAdd(j, 'out', 'call', ''); location.href = 'tel:' + digits(j.phone); },
+  sendWa(j) {
+    const txt = (($('#compose') || {}).value || '').trim();
+    if (!txt) { toast(L('Najprv napíš alebo vyber správu.', 'Primero escribe o elige un mensaje.')); return; }
+    logAdd(j, 'out', 'whatsapp', txt); S.compose = null;
+    window.open('https://wa.me/' + (j.phone ? waNumber(j.phone) : '') + '?text=' + encodeURIComponent(txt), '_blank');
+    render(); toast(L('Uložené do histórie. Odošli to vo WhatsAppe.', 'Apuntado en el historial. Termina de enviarlo en WhatsApp.'));
+  },
+  sendMail(j) {
+    const txt = (($('#compose') || {}).value || '').trim();
+    if (!txt) { toast(L('Najprv napíš alebo vyber správu.', 'Primero escribe o elige un mensaje.')); return; }
+    logAdd(j, 'out', 'email', txt); S.compose = null;
+    location.href = 'mailto:' + encodeURIComponent(j.email) + '?subject=' + encodeURIComponent(S.settings.biz + (j.title ? ': ' + j.title : '')) + '&body=' + encodeURIComponent(txt);
+    render();
+  },
+  addLog(j) {
+    const el = $('#logIn'); const txt = (el.value || '').trim();
+    const ch = $('#logCh').value;
+    if (!txt && ch !== 'call') { toast(L('Najprv vlož správu.', 'Primero pega el mensaje.')); return; }
+    logAdd(j, ch === 'note' ? 'note' : 'in', ch, txt); S.logDraft = ''; render();
+    toast(L('Uložené do histórie.', 'Guardado en el historial.'));
+  },
+  clientCall() { const c = clientByKey(route().id); if (!c) return; const j = c.jobs[0]; logAdd(j, 'out', 'call', ''); location.href = 'tel:' + digits(c.phone); },
+  clientWa() { const c = clientByKey(route().id); if (c) window.open('https://wa.me/' + waNumber(c.phone), '_blank'); },
+  clientNew() {
+    const c = clientByKey(route().id); if (!c) return;
+    S.draft = { name: c.name, phone: c.phone, email: c.email, zone: c.zone, addr: c.addr, kind: 'Otro', title: '', date: '', avail: '', found: [], msg: '' };
+    S.pasteText = ''; go('nuevo');
+  },
   wa(j) { window.open('https://wa.me/' + waNumber(j.phone), '_blank'); },
   maps(j) { window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent([j.addr, j.zone].filter(Boolean).join(', ')), '_blank'); },
   delete(j) {
@@ -674,10 +851,10 @@ const ACTIONS = {
     const { blob, name } = await makePdf(j); if (!blob) return;
     const file = new File([blob], name, { type: 'application/pdf' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name, text: 'Presupuesto de ' + S.settings.biz }); markSent(j); return; }
+      try { await navigator.share({ files: [file], title: name, text: 'Presupuesto de ' + S.settings.biz }); markSent(j); logPdf(j); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
-    download(blob, name); markSent(j);
+    download(blob, name); markSent(j); logPdf(j);
     toast(L('PDF stiahnuté. Otvor ho v Stiahnutých súboroch a pošli cez WhatsApp.', 'PDF descargado. Ábrelo desde Descargas y compártelo por WhatsApp.'), 6000);
   },
   async downloadPdf(j) { const { blob, name } = await makePdf(j); if (blob) { download(blob, name); toast(L('PDF stiahnuté.', 'PDF descargado.')); } },
@@ -689,7 +866,7 @@ const ACTIONS = {
       t.disc ? `${p.promoName} (${t.pct} %): -${eur(t.disc)}` : '', `IVA ${num(j.iva)} %: ${eur(t.tax)}`, `*Total: ${eur(t.total)}*`, '',
       p.payment ? 'Pago: ' + p.payment : '', `Válido ${num(p.validity) || 30} días.`, '', p.owner].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
     window.open('https://wa.me/' + (j.phone ? waNumber(j.phone) : '') + '?text=' + encodeURIComponent(txt), '_blank');
-    markSent(j);
+    markSent(j); logAdd(j, 'out', 'whatsapp', txt);
   },
   backup, demo,
   async checkOrders() { await fetchOrders(true); },
@@ -699,6 +876,7 @@ const ACTIONS = {
     S.jobs = []; S.settings = { ...DEFAULT_SETTINGS }; await DB.clearPhotos(); await flush(); render(); toast(L('Údaje zmazané.', 'Datos borrados.'));
   }
 };
+function logPdf(j) { logAdd(j, 'out', 'pdf', 'Presupuesto nº ' + j.quoteNo + ': ' + eur(sums(j).total)); }
 function markSent(j) { if (j.st < 2) { j.st = 2; save(); } }
 function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -858,7 +1036,7 @@ async function orderToJob(o) {
   const desc = String(o.descripcion || '').trim();
   const first = desc.split(/(?<=[.!?])\s|\n/)[0] || desc;
   const day = String(o.recibido || '').slice(0, 10) || todayISO();
-  const j = newJob({ name: o.nombre, phone: o.telefono, zone: o.localidad, addr: o.direccion, kind,
+  const j = newJob({ name: o.nombre, phone: o.telefono, zone: o.localidad, addr: o.direccion, kind, ch: 'web', at: o.recibido || undefined,
     title: first.length > 70 ? first.slice(0, 67).trim() + '…' : first || kind,
     avail: o.cuando || '',
     msg: 'Pedido de la web, ' + fmtDate(day) + ' ' + String(o.recibido || '').slice(11, 16) + '\nServicio: ' + serv.join(', ') + (o.cuando ? '\nCuándo: ' + o.cuando : '') + '\n\n' + desc });
@@ -925,7 +1103,7 @@ async function start() {
   await DB.open();
   try {
     const [jobs, settings] = await Promise.all([DB.get('jobs'), DB.get('settings')]);
-    if (Array.isArray(jobs)) S.jobs = jobs;
+    if (Array.isArray(jobs)) { S.jobs = jobs; S.jobs.forEach(ensureLog); }
     if (settings) S.settings = { ...DEFAULT_SETTINGS, ...settings };
   } catch (e) { /* primer arranque */ }
   /* Texto compartido desde WhatsApp (Android: Compartir > Mi Vecino) */

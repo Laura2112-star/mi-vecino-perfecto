@@ -83,3 +83,14 @@ summary{font-weight:600;cursor:pointer;min-height:28px}
 .sep{height:1px;background:var(--line);margin:4px 0}
 .found{font-size:14px;color:var(--teal);background:var(--teal-2);padding:8px 12px;border-radius:8px}
 @media (min-width:600px){body{padding:16px 0}.app{height:calc(100% - 32px);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.12)}}
+.log{display:flex;flex-direction:column;gap:8px}
+.log-item{border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;background:#fff}
+.log-item.out{background:var(--teal-2);border-color:var(--teal-3)}
+.log-item.note{background:#f6f7f7}
+.log-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+.log-head a{color:var(--teal)}
+.log-text{white-space:pre-wrap;font-size:15px;margin-top:4px;overflow-wrap:anywhere}
+.small-x{width:36px;height:36px;font-size:18px;vertical-align:middle}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats div{background:var(--teal-2);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--muted)}
+.stats .n{font-family:var(--slab);font-weight:700;font-size:20px;color:var(--ink);white-space:nowrap}
