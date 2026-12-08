@@ -30,13 +30,11 @@ function configurar() {
   Logger.log('Listo. Ahora: Implementar > Nueva implementación > Aplicación web. Después ejecuta verCodigoApp.');
 }
 
-/* ---------- 2. Ejecutar después de implementar: muestra el código para la app ---------- */
+/* ---------- 2. Ejecutar después de implementar: muestra la clave para la app ---------- */
 function verCodigoApp() {
-  const url = ScriptApp.getService().getUrl();
   const clave = PropertiesService.getScriptProperties().getProperty('CLAVE');
-  if (!url) { Logger.log('Primero implementa como Aplicación web.'); return; }
-  Logger.log('Dirección del formulario (para pedido/config.js): ' + url);
-  Logger.log('Código para la app (Ajustes > Pedidos de la web). NO lo compartas: ' + url + '?k=' + clave);
+  Logger.log('Clave secreta (NO la compartas): ' + clave);
+  Logger.log('Código para la app = la URL de la Aplicación web (Implementar > Gestionar implementaciones, termina en /exec) + ?k=' + clave);
 }
 
 /* ---------- Recibir un pedido del formulario ---------- */
