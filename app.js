@@ -728,6 +728,7 @@ function messagesHTML(j) {
       <label class="f">${L('Pripravená správa', 'Mensaje preparado')}<select class="in" id="tpl"><option value="">${L('Vybrať…', 'Elegir…')}</option>${TEMPLATES.map((x) => `<option value="${x[0]}">${esc(L(x[1][0], x[1][1]))}</option>`).join('')}</select></label>
       <textarea class="in" id="compose" rows="4" lang="es" placeholder="${L('Vyber správu alebo napíš vlastnú (po španielsky).', 'Elige un mensaje o escribe el tuyo.')}">${esc(draft)}</textarea>
       <div class="grid2"><button class="btn" data-act="sendWa" ${j.phone ? '' : 'disabled'}>${L('Poslať cez WhatsApp', 'Enviar por WhatsApp')}</button><button class="btn ghost" data-act="sendMail" ${j.email ? '' : 'disabled'}>${L('Poslať e-mailom', 'Enviar por correo')}</button></div>
+      ${j.email ? '' : `<p class="help">${L('Na e-mail chýba adresa zákazníka. Doplň ju vyššie v poli E-mail.', 'Para enviar por correo falta el correo del cliente. Añádelo más arriba, en el campo «Correo».')}</p>`}
     </section>
     <section class="stack"><h2>${L('História', 'Historial')}</h2>
       <p class="help">${L('Čo pošleš z appky, uloží sa samo. Appka nevie čítať WhatsApp ani e-mail, takže odpoveď zákazníka sem vlož ručne.', 'Lo que envías desde la app se apunta solo. La app no puede leer tu WhatsApp ni tu correo: cuando el cliente conteste, copia su mensaje y pégalo aquí.')}</p>
@@ -1325,7 +1326,7 @@ async function orderToJob(o) {
   const desc = String(o.descripcion || '').trim();
   const first = desc.split(/(?<=[.!?])\s|\n/)[0] || desc;
   const day = String(o.recibido || '').slice(0, 10) || todayISO();
-  const j = newJob({ name: o.nombre, phone: o.telefono, zone: o.localidad, addr: o.direccion, kind, ch: 'web', at: o.recibido || undefined,
+  const j = newJob({ name: o.nombre, phone: o.telefono, email: o.email || '', zone: o.localidad, addr: o.direccion, kind, ch: 'web', at: o.recibido || undefined,
     title: first.length > 70 ? first.slice(0, 67).trim() + '…' : first || kind,
     avail: o.cuando || '',
     msg: 'Pedido de la web, ' + fmtDate(day) + ' ' + String(o.recibido || '').slice(11, 16) + '\nServicio: ' + serv.join(', ') + (o.cuando ? '\nCuándo: ' + o.cuando : '') + '\n\n' + desc });

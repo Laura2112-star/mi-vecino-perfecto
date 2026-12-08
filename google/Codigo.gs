@@ -14,7 +14,7 @@ const MAX_FOTO_BYTES = 3 * 1024 * 1024;
 const POR_LOTE = 5;                      // pedidos que se mandan a la app en cada petición
 
 const HOJA = 'Pedidos';
-const COLS = ['id', 'recibido', 'nombre', 'telefono', 'localidad', 'direccion', 'servicios', 'descripcion', 'cuando', 'fotos', 'estado', 'importado'];
+const COLS = ['id', 'recibido', 'nombre', 'telefono', 'localidad', 'direccion', 'servicios', 'descripcion', 'cuando', 'fotos', 'estado', 'importado', 'email'];
 const SERVICIOS = ['Reparación / reforma', 'Albañilería', 'Electricidad', 'Fontanería', 'Pladur', 'Suelos', 'Carpintería', 'Impermeabilización', 'Pintura', 'Otro'];
 
 /* ---------- 1. Ejecutar UNA vez: prepara la hoja, la carpeta de fotos y la clave ---------- */
@@ -51,7 +51,7 @@ function doPost(e) {
 
     const t = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max);
     const p = {
-      nombre: t(d.nombre, 80), telefono: t(d.telefono, 30), localidad: t(d.localidad, 60), direccion: t(d.direccion, 150),
+      nombre: t(d.nombre, 80), telefono: t(d.telefono, 30), localidad: t(d.localidad, 60), direccion: t(d.direccion, 150), email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t(d.email, 120)) ? t(d.email, 120) : '',
       servicios: (Array.isArray(d.servicios) ? d.servicios : []).filter((s) => SERVICIOS.indexOf(s) >= 0).join(', '),
       descripcion: t(d.descripcion, 2000), cuando: (Array.isArray(d.cuando) ? d.cuando : []).map((s) => t(s, 40)).join(', ')
     };
@@ -69,12 +69,13 @@ function doPost(e) {
 
     const lock = LockService.getScriptLock(); lock.waitLock(20000);
     try {
-      hoja().appendRow([id, new Date(), p.nombre, "'" + p.telefono, p.localidad, p.direccion, p.servicios, p.descripcion, p.cuando, fotos.join(','), 'nuevo', '']);
+      hoja().appendRow([id, new Date(), p.nombre, "'" + p.telefono, p.localidad, p.direccion, p.servicios, p.descripcion, p.cuando, fotos.join(','), 'nuevo', '', p.email]);
+      if (hoja().getRange(1, COLS.length).getValue() !== 'email') hoja().getRange(1, COLS.length).setValue('email').setFontWeight('bold');
     } finally { lock.releaseLock(); }
 
     try {
       MailApp.sendEmail(AVISAR_A, 'Pedido nuevo: ' + p.nombre + ', ' + p.localidad + ', ' + p.servicios,
-        [p.nombre + ' · ' + p.telefono, p.localidad + (p.direccion ? ', ' + p.direccion : ''), 'Servicio: ' + p.servicios,
+        [p.nombre + ' · ' + p.telefono + (p.email ? ' · ' + p.email : ''), p.localidad + (p.direccion ? ', ' + p.direccion : ''), 'Servicio: ' + p.servicios,
           'Cuándo: ' + (p.cuando || '-'), 'Fotos: ' + fotos.length, '', p.descripcion, '', 'Abre la app de Mi Vecino Perfecto para verlo como ficha.'].join('\n'));
     } catch (err) { /* sin cupo de email: el pedido ya está guardado */ }
     return json({ ok: true });
@@ -108,7 +109,7 @@ function doGet(e) {
   const nuevos = filas.filter((r) => r[C('estado')] === 'nuevo');
   const pedidos = nuevos.slice(0, POR_LOTE).map((r) => ({
     id: r[C('id')], recibido: Utilities.formatDate(new Date(r[C('recibido')]), 'Europe/Madrid', "yyyy-MM-dd'T'HH:mm"),
-    nombre: r[C('nombre')], telefono: String(r[C('telefono')]), localidad: r[C('localidad')], direccion: r[C('direccion')],
+    nombre: r[C('nombre')], telefono: String(r[C('telefono')]), email: String(r[C('email')] || ''), localidad: r[C('localidad')], direccion: r[C('direccion')],
     servicios: r[C('servicios')], descripcion: r[C('descripcion')], cuando: r[C('cuando')],
     fotos: String(r[C('fotos')] || '').split(',').filter(Boolean).map((fid) => {
       try { return Utilities.base64Encode(DriveApp.getFileById(fid).getBlob().getBytes()); } catch (err) { return ''; }

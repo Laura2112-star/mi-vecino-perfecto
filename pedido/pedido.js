@@ -54,6 +54,7 @@
     const set = (el, bad) => { el.setAttribute('aria-invalid', bad ? 'true' : 'false'); if (bad) faltan.push(el); };
     set($('#nombre'), !$('#nombre').value.trim());
     set($('#telefono'), $('#telefono').value.replace(/\D/g, '').length < 9);
+    set($('#email'), !!$('#email').value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($('#email').value.trim()));
     set($('#localidad'), !$('#localidad').value);
     set($('#descripcion'), !$('#descripcion').value.trim());
     const sinServ = !marcados('servicios').length;
@@ -73,7 +74,7 @@
     }
     if (!window.PEDIDOS_URL) { mostrarError('El formulario aún no está activo. Vuelve a intentarlo en unos días.'); return; }
     const datos = {
-      nombre: $('#nombre').value.trim(), telefono: $('#telefono').value.trim(), localidad: $('#localidad').value,
+      nombre: $('#nombre').value.trim(), telefono: $('#telefono').value.trim(), email: $('#email').value.trim(), localidad: $('#localidad').value,
       direccion: $('#direccion').value.trim(), servicios: marcados('servicios'), descripcion: $('#descripcion').value.trim(),
       cuando: marcados('cuando'), fotos: fotos.map((data) => ({ data })), privacidad: true, web: $('#web').value
     };
