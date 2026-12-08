@@ -25,7 +25,7 @@ llevar los pedidos (puede ser la de Sasha o una nueva del negocio).
 3. Ejecutar como: **Yo**. Quién tiene acceso: **Cualquier usuario**. Pulsa **Implementar**.
 4. Copia la **URL** de la Aplicación web (botón Copiar; termina en `/exec`) y mándasela a Claude
    para activar el formulario. Si la pierdes: Implementar > Gestionar implementaciones.
-5. Vuelve al editor, elige la función **verCodigoApp** y pulsa **Ejecutar**. Abajo sale la clave.
+5. Vuelve al editor, elige la función **verCodigoApp** y pulsa **Ejecutar**. Abajo salen el código del buzón y el enlace de conexión listo para mandar.
    El "Código para la app" es la URL `/exec` + `?k=` + la clave. Va en la app de Sasha, en
    **Ajustes > Pedidos de la web**. No lo compartas: con él se pueden leer los pedidos.
 

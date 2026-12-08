@@ -14,6 +14,8 @@ const MAX_FOTO_BYTES = 3 * 1024 * 1024;
 const POR_LOTE = 5;                      // pedidos que se mandan a la app en cada petición
 
 const HOJA = 'Pedidos';
+/* Dirección de la Aplicación web (Implementar > Gestionar implementaciones). Es la misma que usa el formulario (pedido/config.js). */
+const URL_APP = 'https://script.google.com/macros/s/AKfycbwMSZsbwlfVjrcIiDQKBjUWLw70gum03s4KY3jQOJR62l_SM5VN3l2jLcYvyP4stI1uXg/exec';
 const COLS = ['id', 'recibido', 'nombre', 'telefono', 'localidad', 'direccion', 'servicios', 'descripcion', 'cuando', 'fotos', 'estado', 'importado', 'email'];
 const SERVICIOS = ['Reparación / reforma', 'Albañilería', 'Electricidad', 'Fontanería', 'Pladur', 'Suelos', 'Carpintería', 'Impermeabilización', 'Pintura', 'Otro'];
 
@@ -34,8 +36,11 @@ function configurar() {
 /* ---------- 2. Ejecutar después de implementar: muestra la clave para la app ---------- */
 function verCodigoApp() {
   const clave = PropertiesService.getScriptProperties().getProperty('CLAVE');
-  Logger.log('Clave secreta (NO la compartas): ' + clave);
-  Logger.log('Código para la app = la URL de la Aplicación web (Implementar > Gestionar implementaciones, termina en /exec) + ?k=' + clave);
+  /* La dirección de la Aplicación web (termina en /exec). Desde el editor Google solo da la de pruebas (/dev), que no vale. */
+  const url = URL_APP;
+  const codigo = url + '?k=' + clave;
+  Logger.log('Código del buzón (NO lo compartas): ' + codigo);
+  Logger.log('Enlace de conexión para mandar a quien use la app: https://laura2112-star.github.io/mi-vecino-perfecto/#conectar=' + Utilities.base64EncodeWebSafe(codigo).replace(/=+$/, ''));
 }
 
 /* ---------- Recibir un pedido del formulario ---------- */
