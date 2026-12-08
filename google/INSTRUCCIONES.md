@@ -9,7 +9,7 @@ llevar los pedidos (puede ser la de Sasha o una nueva del negocio).
    Ponle de nombre "Pedidos Mi Vecino Perfecto".
 2. Menú **Extensiones > Apps Script**. Se abre una pestaña nueva con un editor.
 3. Borra lo que haya y pega todo el contenido de `google/Codigo.gs`. Pulsa el icono de guardar.
-4. Si los avisos deben llegar a otro email, cambia `anejdlova@gmail.com` en la línea `AVISAR_A`.
+4. Si los avisos deben llegar a otro email, cambia `mivecinoperfecto@gmail.com` en la línea `AVISAR_A`.
 
 ## 2. Preparar (una vez)
 1. Arriba, en el desplegable de funciones, elige **configurar** y pulsa **Ejecutar**.
