@@ -2,7 +2,7 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 
 /* ---------- Constantes ---------- */
 const ST = ['Nové', 'Obhliadka', 'Ponuka odoslaná', 'Prijaté', 'Prebieha', 'Hotové, nezaplatené', 'Zaplatené', 'Zrušené'];
@@ -827,6 +827,9 @@ async function start() {
   render();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    const hadSW = !!navigator.serviceWorker.controller;
+    /* Cuando se publica una versión nueva, recarga una vez para mostrarla */
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !window.__reloaded) { window.__reloaded = true; flush().then(() => location.reload()); } });
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 }

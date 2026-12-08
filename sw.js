@@ -1,5 +1,5 @@
 /* Guarda la app en el móvil para que funcione sin conexión. Sube VERSION al publicar cambios. */
-const VERSION = 'mvp-1.1.0';
+const VERSION = 'mvp-1.1.1';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './vendor/jspdf.umd.min.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/maskable-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
