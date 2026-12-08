@@ -6,7 +6,7 @@
    - La app pide los pedidos nuevos con la clave secreta y luego los marca como importados.
    - Cada noche se borran los pedidos importados hace más de 90 días (fila y fotos). */
 
-const AVISAR_A = 'mivecinoperfecto@gmail.com'; // email que recibe el aviso de cada pedido
+const AVISAR_A = 'anejdlova@gmail.com'; // email que recibe el aviso de cada pedido
 const DIAS_GUARDAR = 90;                 // días que se guarda un pedido ya importado
 const MAX_FOTOS = 5;
 const MAX_FOTO_BYTES = 3 * 1024 * 1024;
