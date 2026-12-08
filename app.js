@@ -2,7 +2,7 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 
 /* ---------- Constantes ---------- */
 /* Idioma de la pantalla: eslovaco (Michal) o español. Se guarda por móvil, no en la copia. */
@@ -413,6 +413,30 @@ const nJobs = (n) => L(n + (n === 1 ? ' zákazka' : n < 5 ? ' zákazky' : ' zák
 const listSwitch = (cur) => `<div class="grid2"><button class="seg" data-go="trabajos" aria-pressed="${cur === 'trabajos'}">${L('Zákazky', 'Pedidos')}</button><button class="seg" data-go="clientes" aria-pressed="${cur === 'clientes'}">${L('Zákazníci', 'Clientes')}</button></div>`;
 
 const SCREENS = {
+  conectar(id) {
+    if (id === 'ok' && syncConf()) {
+      setHead(L('Pripojené', 'Conectado'), '', false);
+      const inst = !standalone();
+      return `<section class="stack">
+        <p class="found" style="font-size:17px">✓ ${L('Toto zariadenie je pripojené. Údaje sa synchronizujú samé.', 'Este aparato ya está conectado. Los datos se sincronizan solos.')}</p>
+        <p class="help">${esc(syncStatusText())}</p>
+        ${inst ? `<div class="ask"><strong>${L('Používaš nainštalovanú appku (ikona v Docku alebo na ploche iPhonu)?', '¿Usas la app instalada (el icono del Dock en el Mac o de la pantalla de inicio del iPhone)?')}</strong>
+          <span>${L('Tá si ukladá údaje zvlášť, treba ju pripojiť aj tak:', 'Esa guarda sus datos aparte. Conéctala así:')}</span>
+          <ol style="margin:0;padding-left:22px;line-height:1.6"><li>${L('Stlač Kopírovať odkaz.', 'Pulsa «Copiar enlace».')}</li><li>${L('Otvor appku Mi Vecino.', 'Abre la app Mi Vecino.')}</li><li>${L('V Dnes stlač Pripojiť.', 'En «Hoy», pulsa «Conectar».')}</li></ol>
+          <button class="btn orange" data-act="copyMyLink">${L('Kopírovať odkaz', 'Copiar enlace')}</button></div>` : ''}
+        <button class="btn ${inst ? 'ghost' : ''}" data-go="hoy">${L('Ísť na Dnes', 'Ir a Hoy')}</button>
+      </section>`;
+    }
+    setHead(L('Odkaz na pripojenie', 'Enlace de conexión'), L('Pre ďalšie zariadenia', 'Para conectar otros aparatos'), true);
+    const bad = id === 'mal' ? `<p class="found" style="background:var(--orange-2);color:#7a3005">${L('Odkaz nie je úplný. Požiadaj o nový.', 'El enlace no está completo. Pide uno nuevo.')}</p>` : '';
+    if (syncConf()) return `<section class="stack">${bad}<p class="help">${L('Pošli tento odkaz na každé zariadenie (WhatsApp, e-mail). Kto ho otvorí, pripojí appku k tým istým údajom. Nikomu inému ho neposielaj.', 'Manda este enlace a cada aparato (por WhatsApp o correo). Al abrirlo, la app queda conectada a los mismos datos. No se lo mandes a nadie más.')}</p><button class="btn orange" data-act="shareLink">${L('Poslať odkaz', 'Enviar enlace')}</button></section>`;
+    return `<section class="stack">${bad}
+      <p class="help">${L('Vlož kód schránky (z Google Apps Script) a appka vytvorí odkaz. Tu sa nič neuloží.', 'Pega el código del buzón (el de Google Apps Script) y la app crea el enlace. Aquí no se guarda nada.')}</p>
+      <label class="f"><span>${L('Kód schránky', 'Código del buzón')}</span><input class="in" id="genCode" type="text" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec?k=…"></label>
+      <button class="btn" data-act="genLink">${L('Vytvoriť odkaz', 'Crear enlace')}</button>
+      <div id="genOut" class="stack" hidden><label class="f"><span>${L('Odkaz', 'Enlace')}</span><input class="in" id="genLink" type="text" readonly></label><button class="btn orange" data-act="copyGen">${L('Kopírovať alebo poslať', 'Copiar o enviar')}</button></div>
+    </section>`;
+  },
   clientes() {
     const all = clientsList();
     setHead(L('Zákazníci', 'Clientes'), L('Spolu: ' + all.length, all.length + ' clientes'), false);
@@ -472,6 +496,7 @@ const SCREENS = {
     const bkTxt = days === null ? L('Ešte si nespravil žiadnu zálohu.', 'Aún no has hecho ninguna copia de seguridad.')
       : days === 0 ? L('Záloha spravená dnes.', 'Copia de seguridad hecha hoy.')
       : L('Posledná záloha pred ' + days + (days === 1 ? ' dňom.' : ' dňami.'), 'Última copia hace ' + days + (days === 1 ? ' día.' : ' días.'));
+    if (!syncConf()) out += `<div class="banner"><span>${L('Máš odkaz na pripojenie? Skopíruj ho a stlač tu.', '¿Te han pasado un enlace de conexión? Cópialo y pulsa aquí.')}</span><button class="link-btn" data-act="pasteLink">${L('Pripojiť', 'Conectar')}</button></div>`;
     out += `<div class="banner ${S.jobs.length && !syncConf() && (days === null || days > 7) ? 'warn' : ''}"><span>${syncConf() ? L('Uložené v mobile aj v Google, funguje aj bez signálu.', 'Guardado en el móvil y en Google, funciona sin cobertura.') + ' ' + esc(syncStatusText()) : L('Všetko sa ukladá v tomto mobile a funguje aj bez signálu.', 'Todo se guarda en este móvil y funciona sin cobertura.') + ' ' + bkTxt}</span><button class="link-btn" data-act="backup">${L('Zálohovať', 'Hacer copia')}</button></div>`;
     return out;
   },
@@ -647,6 +672,7 @@ const SCREENS = {
         <p class="help">${L('Dá ti ho Laura. Nikomu ho neposielaj.', 'Te lo da Laura. No lo compartas con nadie.')}${p.ordersChecked ? ' ' + L('Naposledy skontrolované', 'Última comprobación') + ': ' + esc(new Date(p.ordersChecked).toLocaleString(LANG === 'es' ? 'es-ES' : 'sk-SK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>
         ${syncConf() ? `<p class="found">${esc(syncStatusText())}</p>` : ''}
         <button class="btn ghost" data-act="checkOrders">${L('Synchronizovať teraz', 'Sincronizar ahora')}</button>
+        ${syncConf() ? `<button class="btn ghost" data-act="shareLink">${L('Poslať odkaz na pripojenie inému zariadeniu', 'Enviar enlace de conexión a otro aparato')}</button>` : `<button class="btn" data-act="pasteLink">${L('Vložiť odkaz na pripojenie', 'Pegar enlace de conexión')}</button>`}
       </section>
       <section class="stack"><h2>${L('Záloha', 'Copia de seguridad')}</h2>
         <p class="help">${L('Údaje sú len v tomto mobile. Ak sa mobil stratí alebo sa vymaže prehliadač, údaje zmiznú. Raz týždenne sprav zálohu a ulož ju na Google Drive, iCloud alebo si ju pošli e-mailom.', 'Los datos solo están en este móvil. Si se pierde o se borra el navegador, se pierden. Haz una copia cada semana y guárdala en Google Drive, iCloud o mándatela por correo.')}${syncConf() ? ' ' + L('So synchronizáciou sú údaje aj v Google; záloha je navyše.', 'Con la sincronización los datos ya están también en Google; la copia es un extra.') : ''}</p>
@@ -734,7 +760,7 @@ $('#back').addEventListener('click', () => {
   if (history.length > 1 && sessionStorage.getItem('mvp:nav')) history.back();
   else go(screen === 'presupuesto' ? 'ficha/' + id : 'trabajos');
 });
-window.addEventListener('hashchange', () => { sessionStorage.setItem('mvp:nav', '1'); render(); });
+window.addEventListener('hashchange', () => { sessionStorage.setItem('mvp:nav', '1'); takeConnectLink(); render(); });
 
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-go],[data-open],[data-act],[data-lang],[data-dellog],[data-done],[data-notyet],[data-filter],[data-week],[data-iva],[data-delline],[data-delphoto]');
@@ -779,7 +805,7 @@ document.addEventListener('input', (e) => {
     j.lines[Number(el.dataset.line)][el.dataset.k] = el.value; save();
     $('#totals').innerHTML = totalsHTML(j); return;
   }
-  if (el.dataset.set && el.type !== 'checkbox' && el.tagName !== 'SELECT' && el.type !== 'date') {
+  if (el.dataset.set && el.dataset.set !== 'ordersUrl' && el.type !== 'checkbox' && el.tagName !== 'SELECT' && el.type !== 'date') {
     S.settings[el.dataset.set] = el.type === 'number' ? num(el.value) : el.value; save();
   }
 });
@@ -801,8 +827,9 @@ document.addEventListener('change', async (e) => {
   }
   if (el.dataset.set) {
     const k = el.dataset.set;
+    if (k === 'ordersUrl' && el.value.trim()) { const c = codeFromText(el.value); if (c) { connectWith(c); render(); toast(L('Pripojené. Synchronizujem…', 'Conectado. Sincronizando…')); } else toast(L('Tento kód nefunguje. Skontroluj ho.', 'Ese código no vale. Revísalo.')); return; }
     S.settings[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' || el.type === 'number' ? num(el.value) : el.value;
-    save(); if (k === 'ordersUrl' && el.value.trim()) { SY.err = ''; fetchOrders(true).then(() => doSync(true)); }
+    save();
     if (el.type === 'checkbox' || REQUIRED.some(([r]) => r === k)) render(); return;
   }
   if (el.id === 'tpl' && j) {
@@ -821,6 +848,27 @@ document.addEventListener('change', async (e) => {
 
 /* ---------- Acciones ---------- */
 const ACTIONS = {
+  async pasteLink() {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
+    const c = codeFromText(t);
+    if (c) { connectWith(c); S.connectedNow = c; go('conectar/ok'); render(); return; }
+    go('ajustes'); render();
+    const f = document.querySelector('[data-set="ordersUrl"]'); if (f) { f.type = 'text'; f.value = ''; f.focus(); f.scrollIntoView({ block: 'center' }); }
+    toast(L('Podrž prst v políčku Kód schránky a vyber Vložiť.', 'Mantén pulsado el cuadro "Código del buzón" y elige Pegar.'), 6000);
+  },
+  async shareLink() {
+    const c = syncConf() ? String(S.settings.ordersUrl).trim() : codeFromText(($('#genCode') || {}).value);
+    if (!c) { toast(L('Najprv vlož kód schránky.', 'Primero pega el código del buzón.')); return; }
+    await shareText(linkFor(c), L('Odkaz skopírovaný.', 'Enlace copiado.'));
+  },
+  async genLink() {
+    const c = codeFromText(($('#genCode') || {}).value);
+    if (!c) { toast(L('Tento kód nefunguje. Skontroluj ho.', 'Ese código no vale. Revísalo.')); return; }
+    const out = $('#genOut'); out.hidden = false; $('#genLink').value = linkFor(c);
+  },
+  async copyGen() { const v = ($('#genLink') || {}).value; if (v) await shareText(v, L('Odkaz skopírovaný.', 'Enlace copiado.')); },
+  async copyMyLink() { if (S.connectedNow) { try { await navigator.clipboard.writeText(linkFor(S.connectedNow)); toast(L('Skopírované. Teraz otvor appku.', 'Copiado. Ahora abre la app.'), 5000); } catch (e) { toast(L('Nepodarilo sa skopírovať.', 'No se ha podido copiar.')); } } },
   async paste() {
     try { const t = await navigator.clipboard.readText(); if (t) { S.pasteText = t; $('#paste').value = t; ACTIONS.parse(); } else toast(L('Nemáš nič skopírované.', 'No hay nada copiado.')); }
     catch (e) { toast(L('Podrž prst v políčku a vyber Vložiť.', 'Mantén pulsado el cuadro y elige Pegar.')); $('#paste').focus(); }
@@ -1084,6 +1132,35 @@ function syncConf() {
   const raw = String(S.settings.ordersUrl || '').trim(); if (!raw) return null;
   try { const u = new URL(raw); const k = u.searchParams.get('k'); return k ? { url: u.origin + u.pathname, k } : null; } catch (e) { return null; }
 }
+/* ---------- Enlace de conexión: lleva el código del buzón en la parte # del enlace (no llega a ningún servidor) ---------- */
+const b64u = (t) => btoa(unescape(encodeURIComponent(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (t) => { try { return decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))); } catch (e) { return ''; } };
+const validCode = (c) => { try { const u = new URL(c); return /(^|\.)google\.com$/.test(u.hostname) && u.pathname.endsWith('/exec') && !!u.searchParams.get('k'); } catch (e) { return false; } };
+function codeFromText(t) {
+  t = String(t || '').trim(); if (!t) return '';
+  const m = t.match(/#conectar=([A-Za-z0-9_-]+)/); if (m) { const c = unb64u(m[1]); return validCode(c) ? c : ''; }
+  const g = t.match(/https:\/\/script\.google(?:usercontent)?\.com\/\S+/); if (g && validCode(g[0])) return g[0];
+  return '';
+}
+const linkFor = (code) => location.origin + location.pathname + '#conectar=' + b64u(code);
+const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+function connectWith(code) {
+  const same = String(S.settings.ordersUrl || '').trim() === code;
+  S.settings.ordersUrl = code; SY.err = ''; SY.pauseUntil = 0; save();
+  if (!same) fetchOrders(true).then(() => doSync(true)); else doSync(true);
+}
+/* Si se abre un enlace #conectar=…: guarda el código y quita la clave de la barra de direcciones */
+function takeConnectLink() {
+  const m = location.hash.match(/^#conectar=([A-Za-z0-9_-]+)/); if (!m) return false;
+  const c = codeFromText(location.hash);
+  history.replaceState(null, '', location.pathname + (c ? '#conectar/ok' : '#conectar/mal'));
+  if (c) { S.connectedNow = c; connectWith(c); }
+  return true;
+}
+async function shareText(t, okMsg) {
+  if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(t); toast(okMsg); } catch (e) { toast(L('Nepodarilo sa skopírovať.', 'No se ha podido copiar.')); }
+}
 const hasDirty = () => Object.keys(SY.st.dirty).length > 0 || SY.st.setDirty;
 function scheduleSync(ms = 4000) { if (!syncConf()) return; clearTimeout(SY.timer); SY.timer = setTimeout(() => doSync(false), ms); }
 async function apiPost(conf, body) {
@@ -1328,6 +1405,7 @@ async function start() {
     history.replaceState(null, '', location.pathname + '#nuevo');
   }
   syncInit();
+  takeConnectLink();
   dailyStatuses();
   render();
   autoCheckOrders();
