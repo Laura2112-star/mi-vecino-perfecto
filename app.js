@@ -2,7 +2,7 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 
 /* ---------- Constantes ---------- */
 /* Idioma de la pantalla: eslovaco (Michal) o español. Se guarda por móvil, no en la copia. */
@@ -95,6 +95,13 @@ const fmtDate = (s) => { const d = parseISO(s); return pad(d.getDate()) + '/' + 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const digits = (s) => String(s || '').replace(/\D/g, '');
 const waNumber = (phone) => { let d = digits(phone); if (d.startsWith('00')) d = d.slice(2); if (d.length === 9) d = '34' + d; return d; };
+/* En el ordenador va directo a WhatsApp Web (sin la página intermedia de wa.me); en el móvil abre la app de WhatsApp */
+const isMobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+const waURL = (phone, text) => {
+  const n = phone ? waNumber(phone) : '';
+  if (isMobile()) return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
+  return 'https://web.whatsapp.com/send?' + (n ? 'phone=' + n : '') + (text ? (n ? '&' : '') + 'text=' + encodeURIComponent(text) : '');
+};
 
 /* ---------- Almacenamiento ---------- */
 const DB = (() => {
@@ -892,7 +899,7 @@ const ACTIONS = {
     const txt = (($('#compose') || {}).value || '').trim();
     if (!txt) { toast(L('Najprv napíš alebo vyber správu.', 'Primero escribe o elige un mensaje.')); return; }
     logAdd(j, 'out', 'whatsapp', txt); statusOnTemplate(j); S.compose = null;
-    window.open('https://wa.me/' + (j.phone ? waNumber(j.phone) : '') + '?text=' + encodeURIComponent(txt), '_blank');
+    window.open(waURL(j.phone, txt), '_blank');
     render(); toast(L('Uložené do histórie. Odošli to vo WhatsAppe.', 'Apuntado en el historial. Termina de enviarlo en WhatsApp.'));
   },
   sendMail(j) {
@@ -910,13 +917,13 @@ const ACTIONS = {
     toast(L('Uložené do histórie.', 'Guardado en el historial.'));
   },
   clientCall() { const c = clientByKey(route().id); if (!c) return; const j = c.jobs[0]; logAdd(j, 'out', 'call', ''); location.href = 'tel:' + digits(c.phone); },
-  clientWa() { const c = clientByKey(route().id); if (c) window.open('https://wa.me/' + waNumber(c.phone), '_blank'); },
+  clientWa() { const c = clientByKey(route().id); if (c) window.open(waURL(c.phone), '_blank'); },
   clientNew() {
     const c = clientByKey(route().id); if (!c) return;
     S.draft = { name: c.name, phone: c.phone, email: c.email, zone: c.zone, addr: c.addr, kind: 'Otro', title: '', date: '', avail: '', found: [], msg: '' };
     S.pasteText = ''; go('nuevo');
   },
-  wa(j) { window.open('https://wa.me/' + waNumber(j.phone), '_blank'); },
+  wa(j) { window.open(waURL(j.phone), '_blank'); },
   maps(j) { window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent([j.addr, j.zone].filter(Boolean).join(', ')), '_blank'); },
   delete(j) {
     if (!confirm(L('Zmazať zákazku (' + placeText(j) + ')? Nedá sa to vrátiť.', '¿Borrar el trabajo (' + placeText(j) + ')? No se puede deshacer.'))) return;
@@ -942,7 +949,7 @@ const ACTIONS = {
     const txt = [`Hola${j.name ? ' ' + j.name.split(' ')[0] : ''}, te paso el presupuesto nº ${j.quoteNo} de ${p.biz}:`, '', j.title, ...lines, '',
       t.disc ? `${p.promoName} (${t.pct} %): -${eur(t.disc)}` : '', `IVA ${num(j.iva)} %: ${eur(t.tax)}`, `*Total: ${eur(t.total)}*`, '',
       p.payment ? 'Pago: ' + p.payment : '', `Válido ${num(p.validity) || 30} días.`, '', p.owner].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
-    window.open('https://wa.me/' + (j.phone ? waNumber(j.phone) : '') + '?text=' + encodeURIComponent(txt), '_blank');
+    window.open(waURL(j.phone, txt), '_blank');
     markSent(j); logAdd(j, 'out', 'whatsapp', txt);
   },
   backup, demo,
