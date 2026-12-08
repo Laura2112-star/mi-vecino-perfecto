@@ -2,7 +2,7 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.7.2';
 
 /* ---------- Constantes ---------- */
 /* Idioma de la pantalla: eslovaco (Michal) o español. Se guarda por móvil, no en la copia. */
@@ -813,6 +813,7 @@ document.addEventListener('input', (e) => {
     j.lines[Number(el.dataset.line)][el.dataset.k] = el.value; save();
     $('#totals').innerHTML = totalsHTML(j); return;
   }
+  if (el.dataset.set === 'ordersUrl') { if (codeFromText(el.value) && commitCodeField(true)) { render(); toast(L('Pripojené. Synchronizujem…', 'Conectado. Sincronizando…')); } return; }
   if (el.dataset.set && el.dataset.set !== 'ordersUrl' && el.type !== 'checkbox' && el.tagName !== 'SELECT' && el.type !== 'date') {
     S.settings[el.dataset.set] = el.type === 'number' ? num(el.value) : el.value; save();
   }
@@ -835,7 +836,7 @@ document.addEventListener('change', async (e) => {
   }
   if (el.dataset.set) {
     const k = el.dataset.set;
-    if (k === 'ordersUrl' && el.value.trim()) { const c = codeFromText(el.value); if (c) { connectWith(c); render(); toast(L('Pripojené. Synchronizujem…', 'Conectado. Sincronizando…')); } else toast(L('Tento kód nefunguje. Skontroluj ho.', 'Ese código no vale. Revísalo.')); return; }
+    if (k === 'ordersUrl' && el.value.trim()) { if (el.value.trim() === String(S.settings.ordersUrl || '').trim()) return; if (commitCodeField()) { render(); toast(L('Pripojené. Synchronizujem…', 'Conectado. Sincronizando…')); } return; }
     S.settings[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' || el.type === 'number' ? num(el.value) : el.value;
     save();
     if (el.type === 'checkbox' || REQUIRED.some(([r]) => r === k)) render(); return;
@@ -857,6 +858,8 @@ document.addEventListener('change', async (e) => {
 /* ---------- Acciones ---------- */
 const ACTIONS = {
   async pasteLink() {
+    const r = commitCodeField(); if (r === false) return;
+    if (r) { S.connectedNow = S.settings.ordersUrl; go('conectar/ok'); render(); return; }
     let t = '';
     try { t = await navigator.clipboard.readText(); } catch (e) { t = ''; }
     const c = codeFromText(t);
@@ -953,7 +956,10 @@ const ACTIONS = {
     markSent(j); logAdd(j, 'out', 'whatsapp', txt);
   },
   backup, demo,
-  async checkOrders() { await fetchOrders(true); await doSync(true); },
+  async checkOrders() {
+    if (commitCodeField() === false) return;
+    await fetchOrders(true); await doSync(true); render();
+  },
   async wipe() {
     if (!confirm(L('Zmazať VŠETKY zákazky, fotky a nastavenia v tomto mobile? Najprv si sprav zálohu.', '¿Borrar TODOS los trabajos, fotos y ajustes de este móvil? Haz antes una copia.'))) return;
     if (!confirm(L('Naozaj? Nedá sa to vrátiť.', '¿Seguro? No se puede deshacer.'))) return;
@@ -1156,6 +1162,15 @@ function connectWith(code) {
   const same = String(S.settings.ordersUrl || '').trim() === code;
   S.settings.ordersUrl = code; SY.err = ''; SY.pauseUntil = 0; save();
   if (!same) fetchOrders(true).then(() => doSync(true)); else doSync(true);
+}
+/* Lee lo que hay escrito en el campo "Código del buzón" (en iPhone el campo no avisa al pulsar un botón) */
+function commitCodeField(quiet) {
+  const f = document.querySelector('[data-set="ordersUrl"]'); if (!f) return null;
+  const v = f.value.trim(); if (!v || v === String(S.settings.ordersUrl || '').trim()) return null;
+  const c = codeFromText(v);
+  if (c) { connectWith(c); return true; }
+  if (!quiet) toast(L('Toto nie je platný kód. Skopíruj celý odkaz od Laury a vlož ho znova.', 'Eso no es un código válido. Copia el enlace completo que te mandó Laura y pégalo otra vez.'), 6000);
+  return false;
 }
 /* Si se abre un enlace #conectar=…: guarda el código y quita la clave de la barra de direcciones */
 function takeConnectLink() {
