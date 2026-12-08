@@ -33,6 +33,12 @@ llevar los pedidos (puede ser la de Sasha o una nueva del negocio).
 Rellena el formulario con un pedido de prueba y una foto. En un minuto debe llegar el email,
 aparecer una fila en la hoja y, al abrir la app con internet, una ficha nueva.
 
+## Sincronización entre dispositivos (desde la versión 1.6 de la app)
+El mismo programa guarda también los datos de la app (hojas "Datos" y "FotosApp", y la carpeta
+"Fotos de la app - Mi Vecino Perfecto" en Drive), para que el PC y el iPhone vean lo mismo.
+En cada dispositivo se pega el mismo "Código del buzón" en Ajustes. No hay que ejecutar nada más:
+las hojas y la carpeta se crean solas la primera vez.
+
 ## Si se cambia el programa más adelante
 **Implementar > Gestionar implementaciones > lápiz > Versión: Nueva versión > Implementar.**
 Así la dirección no cambia.

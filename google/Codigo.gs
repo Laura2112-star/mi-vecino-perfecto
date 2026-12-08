@@ -4,7 +4,8 @@
    - El formulario (pedido/) envía cada pedido aquí: se guarda una fila y las fotos van a Drive.
    - Se avisa por email de cada pedido nuevo.
    - La app pide los pedidos nuevos con la clave secreta y luego los marca como importados.
-   - Cada noche se borran los pedidos importados hace más de 90 días (fila y fotos). */
+   - Cada noche se borran los pedidos importados hace más de 90 días (fila y fotos).
+   - Sincronización de la app entre dispositivos (PC, iPhone...): hojas "Datos" y "FotosApp". */
 
 const AVISAR_A = 'mivecinoperfecto@gmail.com'; // email que recibe el aviso de cada pedido
 const DIAS_GUARDAR = 90;                 // días que se guarda un pedido ya importado
@@ -41,6 +42,7 @@ function verCodigoApp() {
 function doPost(e) {
   try {
     const d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (d.action === 'sync' || d.action === 'putPhoto') return json(appPost(d));
     if (d.web) return json({ ok: true }); // campo trampa: solo lo rellenan los robots
     const cache = CacheService.getScriptCache();
     const n = Number(cache.get('envios') || 0);
@@ -90,6 +92,8 @@ function doGet(e) {
   const filas = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, COLS.length).getValues() : [];
   const C = (name) => COLS.indexOf(name);
 
+  if (q.action === 'photo') return json(getPhoto(String(q.id || '')));
+
   if (q.action === 'ack') {
     const ids = String(q.ids || '').split(',').filter(Boolean);
     const lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -130,3 +134,100 @@ function limpiar() {
 
 function hoja() { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA); }
 function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ================= Sincronización de la app entre dispositivos =================
+   Cada trabajo (y los ajustes) es una fila de "Datos". Cada cambio lleva la hora del
+   dispositivo (upd). Un dispositivo solo puede cambiar un pedido si partía de la última versión; si no, la recibe,
+   junta los cambios y lo reintenta. "servidor" es un contador que crece con cada
+   escritura: cada dispositivo pide lo que ha cambiado desde la última vez. */
+const DATOS = 'Datos';
+const DCOLS = ['id', 'tipo', 'upd', 'servidor', 'borrado'];
+const TROZO = 45000;   // una celda admite 50.000 caracteres: el JSON se reparte en varias
+const MAX_TROZOS = 20;
+
+function hojaNueva(nombre, cols) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(nombre);
+  if (!sh) { sh = ss.insertSheet(nombre); sh.appendRow(cols); sh.setFrozenRows(1); sh.getRange(1, 1, 1, cols.length).setFontWeight('bold'); }
+  return sh;
+}
+
+function appPost(d) {
+  const clave = PropertiesService.getScriptProperties().getProperty('CLAVE');
+  if (!clave || d.k !== clave) return { ok: false, error: 'clave' };
+  if (d.action === 'putPhoto') return putPhoto(String(d.id || ''), String(d.data || ''));
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    const sh = hojaNueva(DATOS, DCOLS);
+    const n = sh.getLastRow() - 1;
+    const width = Math.max(sh.getLastColumn(), DCOLS.length + 1);
+    const filas = n > 0 ? sh.getRange(2, 1, n, width).getValues() : [];
+    const pos = {};
+    filas.forEach((r, i) => { pos[r[0]] = i; });
+    const props = PropertiesService.getScriptProperties();
+    let seq = Number(props.getProperty('SEQ') || 0);
+    const rechazados = [];
+    (Array.isArray(d.changes) ? d.changes : []).forEach((c) => {
+      const id = String(c.id || '').slice(0, 80);
+      if (!id) return;
+      const i = pos[id];
+      if (i !== undefined) {
+        const actual = Number(filas[i][2]);
+        /* Con "prev" (los pedidos): solo se acepta si el dispositivo partía de la versión que hay aquí.
+           Si no, se le devuelve la de aquí para que junte los cambios y lo vuelva a mandar. */
+        const viejo = c.prev !== undefined ? actual !== Number(c.prev) && actual !== Number(c.upd) : actual > Number(c.upd || 0);
+        if (viejo) { rechazados.push(id); return; }
+      }
+      const texto = c.deleted ? '' : JSON.stringify(c.data || {});
+      const trozos = [];
+      for (let k = 0; k < texto.length && trozos.length < MAX_TROZOS; k += TROZO) trozos.push(texto.slice(k, k + TROZO));
+      seq++;
+      const fila = [id, String(c.tipo || 'job'), Number(c.upd || 0), seq, c.deleted ? 'si' : ''].concat(trozos);
+      if (i !== undefined) {
+        const vieja = filas[i];
+        while (fila.length < vieja.length) fila.push('');
+        filas[i] = fila;
+        sh.getRange(i + 2, 1, 1, fila.length).setValues([fila]);
+      } else {
+        pos[id] = filas.length; filas.push(fila);
+        sh.getRange(filas.length + 1, 1, 1, fila.length).setValues([fila]);
+      }
+    });
+    props.setProperty('SEQ', String(seq));
+    const desde = Number(d.since || 0);
+    const rows = filas.filter((r) => Number(r[3]) > desde || rechazados.indexOf(r[0]) >= 0).map((r) => {
+      const texto = r.slice(DCOLS.length).join('');
+      let data = null;
+      if (r[4] !== 'si' && texto) { try { data = JSON.parse(texto); } catch (err) { data = null; } }
+      return { id: r[0], tipo: r[1], upd: Number(r[2]), deleted: r[4] === 'si', data: data };
+    });
+    return { ok: true, cursor: seq, rows: rows };
+  } finally { lock.releaseLock(); }
+}
+
+/* Fotos de la app: un archivo por foto en Drive, apuntado en la hoja "FotosApp" */
+function carpetaFotosApp() {
+  const props = PropertiesService.getScriptProperties();
+  let id = props.getProperty('CARPETA_APP');
+  if (!id) { id = DriveApp.createFolder('Fotos de la app - Mi Vecino Perfecto').getId(); props.setProperty('CARPETA_APP', id); }
+  return DriveApp.getFolderById(id);
+}
+function putPhoto(id, data) {
+  if (!id || !data) return { ok: false, error: 'datos' };
+  const bytes = Utilities.base64Decode(data);
+  if (bytes.length > MAX_FOTO_BYTES) return { ok: false, error: 'grande' };
+  const sh = hojaNueva('FotosApp', ['id', 'archivo']);
+  const n = sh.getLastRow() - 1;
+  const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) => r[0]) : [];
+  if (ids.indexOf(id) >= 0) return { ok: true };
+  const f = carpetaFotosApp().createFile(Utilities.newBlob(bytes, 'image/jpeg', id + '.jpg'));
+  sh.appendRow([id, f.getId()]);
+  return { ok: true };
+}
+function getPhoto(id) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('FotosApp');
+  if (!sh || sh.getLastRow() < 2) return { ok: false, error: 'no' };
+  const r = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().find((x) => x[0] === id);
+  if (!r) return { ok: false, error: 'no' };
+  try { return { ok: true, data: Utilities.base64Encode(DriveApp.getFileById(r[1]).getBlob().getBytes()) }; } catch (err) { return { ok: false, error: 'no' }; }
+}

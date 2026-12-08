@@ -2,7 +2,7 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 
 /* ---------- Constantes ---------- */
 /* Idioma de la pantalla: eslovaco (Michal) o español. Se guarda por móvil, no en la copia. */
@@ -143,7 +143,7 @@ const DB = (() => {
 const S = { jobs: [], settings: { ...DEFAULT_SETTINGS }, filter: 0, search: '', weekOffset: 0, draft: null, pasteText: '' };
 let saveTimer = null;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 250); }
-async function flush() { clearTimeout(saveTimer); try { await DB.set('jobs', S.jobs); await DB.set('settings', S.settings); } catch (e) { toast(L('Nepodarilo sa uložiť. Je v mobile dosť miesta?', 'No se ha podido guardar. ¿Queda espacio en el móvil?')); } }
+async function flush(fromSync) { clearTimeout(saveTimer); trackChanges(); try { await DB.set('jobs', S.jobs); await DB.set('settings', S.settings); await DB.set('sync', SY.st); if (!fromSync && hasDirty()) scheduleSync(); } catch (e) { toast(L('Nepodarilo sa uložiť. Je v mobile dosť miesta?', 'No se ha podido guardar. ¿Queda espacio en el móvil?')); } }
 window.addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 
@@ -472,7 +472,7 @@ const SCREENS = {
     const bkTxt = days === null ? L('Ešte si nespravil žiadnu zálohu.', 'Aún no has hecho ninguna copia de seguridad.')
       : days === 0 ? L('Záloha spravená dnes.', 'Copia de seguridad hecha hoy.')
       : L('Posledná záloha pred ' + days + (days === 1 ? ' dňom.' : ' dňami.'), 'Última copia hace ' + days + (days === 1 ? ' día.' : ' días.'));
-    out += `<div class="banner ${S.jobs.length && (days === null || days > 7) ? 'warn' : ''}"><span>${L('Všetko sa ukladá v tomto mobile a funguje aj bez signálu.', 'Todo se guarda en este móvil y funciona sin cobertura.')} ${bkTxt}</span><button class="link-btn" data-act="backup">${L('Zálohovať', 'Hacer copia')}</button></div>`;
+    out += `<div class="banner ${S.jobs.length && !syncConf() && (days === null || days > 7) ? 'warn' : ''}"><span>${syncConf() ? L('Uložené v mobile aj v Google, funguje aj bez signálu.', 'Guardado en el móvil y en Google, funciona sin cobertura.') + ' ' + esc(syncStatusText()) : L('Všetko sa ukladá v tomto mobile a funguje aj bez signálu.', 'Todo se guarda en este móvil y funciona sin cobertura.') + ' ' + bkTxt}</span><button class="link-btn" data-act="backup">${L('Zálohovať', 'Hacer copia')}</button></div>`;
     return out;
   },
 
@@ -641,14 +641,15 @@ const SCREENS = {
         ${ta('zones', L('Obce, kde pracuješ', 'Zonas donde trabajas'), '', L('Jedna na riadok. Appka ich hľadá v správach.', 'Una por línea. La app las busca en los mensajes.'))}
         ${ta('waReply', L('Rýchla odpoveď pre WhatsApp', 'Respuesta rápida de WhatsApp') + ES)}
       </section>
-      <section class="stack"><h2>${L('Objednávky z webu', 'Pedidos de la web')}</h2>
-        <p class="help">${L('Zákazníci vyplnia formulár na webe a objednávka sa tu objaví sama ako nová zákazka, keď má mobil internet.', 'Los clientes rellenan el formulario de la web y el pedido aparece aquí solo como trabajo nuevo cuando el móvil tiene internet.')} <a href="pedido/" target="_blank">${L('Otvoriť formulár', 'Ver el formulario')}</a></p>
+      <section class="stack"><h2>${L('Synchronizácia a objednávky z webu', 'Sincronización y pedidos de la web')}</h2>
+        <p class="help">${L('S týmto kódom sa údaje ukladajú aj v Google a vidíš to isté na všetkých zariadeniach (PC, iPhone…). Vlož ten istý kód do každého. Objednávky z webu sa objavia samy.', 'Con este código los datos se guardan también en Google y ves lo mismo en todos tus dispositivos (PC, iPhone…). Pega el mismo código en cada uno. Los pedidos de la web aparecen solos.')} <a href="pedido/" target="_blank">${L('Otvoriť formulár', 'Ver el formulario')}</a></p>
         <label class="f"><span>${L('Kód schránky', 'Código del buzón')}</span><input class="in" type="password" autocomplete="off" data-set="ordersUrl" value="${esc(p.ordersUrl)}" placeholder="https://script.google.com/macros/s/…?k=…"></label>
         <p class="help">${L('Dá ti ho Laura. Nikomu ho neposielaj.', 'Te lo da Laura. No lo compartas con nadie.')}${p.ordersChecked ? ' ' + L('Naposledy skontrolované', 'Última comprobación') + ': ' + esc(new Date(p.ordersChecked).toLocaleString(LANG === 'es' ? 'es-ES' : 'sk-SK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>
-        <button class="btn ghost" data-act="checkOrders">${L('Skontrolovať objednávky teraz', 'Buscar pedidos ahora')}</button>
+        ${syncConf() ? `<p class="found">${esc(syncStatusText())}</p>` : ''}
+        <button class="btn ghost" data-act="checkOrders">${L('Synchronizovať teraz', 'Sincronizar ahora')}</button>
       </section>
       <section class="stack"><h2>${L('Záloha', 'Copia de seguridad')}</h2>
-        <p class="help">${L('Údaje sú len v tomto mobile. Ak sa mobil stratí alebo sa vymaže prehliadač, údaje zmiznú. Raz týždenne sprav zálohu a ulož ju na Google Drive, iCloud alebo si ju pošli e-mailom.', 'Los datos solo están en este móvil. Si se pierde o se borra el navegador, se pierden. Haz una copia cada semana y guárdala en Google Drive, iCloud o mándatela por correo.')}</p>
+        <p class="help">${L('Údaje sú len v tomto mobile. Ak sa mobil stratí alebo sa vymaže prehliadač, údaje zmiznú. Raz týždenne sprav zálohu a ulož ju na Google Drive, iCloud alebo si ju pošli e-mailom.', 'Los datos solo están en este móvil. Si se pierde o se borra el navegador, se pierden. Haz una copia cada semana y guárdala en Google Drive, iCloud o mándatela por correo.')}${syncConf() ? ' ' + L('So synchronizáciou sú údaje aj v Google; záloha je navyše.', 'Con la sincronización los datos ya están también en Google; la copia es un extra.') : ''}</p>
         <button class="btn" data-act="backup">${L('Zálohovať teraz', 'Hacer copia ahora')}</button>
         <label class="btn ghost" style="display:flex;align-items:center;justify-content:center">${L('Obnoviť zo zálohy', 'Recuperar una copia')}<input type="file" accept=".json,application/json" id="restoreInput" hidden></label>
       </section>
@@ -801,7 +802,7 @@ document.addEventListener('change', async (e) => {
   if (el.dataset.set) {
     const k = el.dataset.set;
     S.settings[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' || el.type === 'number' ? num(el.value) : el.value;
-    save(); if (k === 'ordersUrl' && el.value.trim()) fetchOrders(true);
+    save(); if (k === 'ordersUrl' && el.value.trim()) { SY.err = ''; fetchOrders(true).then(() => doSync(true)); }
     if (el.type === 'checkbox' || REQUIRED.some(([r]) => r === k)) render(); return;
   }
   if (el.id === 'tpl' && j) {
@@ -896,11 +897,13 @@ const ACTIONS = {
     markSent(j); logAdd(j, 'out', 'whatsapp', txt);
   },
   backup, demo,
-  async checkOrders() { await fetchOrders(true); },
+  async checkOrders() { await fetchOrders(true); await doSync(true); },
   async wipe() {
     if (!confirm(L('Zmazať VŠETKY zákazky, fotky a nastavenia v tomto mobile? Najprv si sprav zálohu.', '¿Borrar TODOS los trabajos, fotos y ajustes de este móvil? Haz antes una copia.'))) return;
     if (!confirm(L('Naozaj? Nedá sa to vrátiť.', '¿Seguro? No se puede deshacer.'))) return;
-    S.jobs = []; S.settings = { ...DEFAULT_SETTINGS }; await DB.clearPhotos(); await flush(); render(); toast(L('Údaje zmazané.', 'Datos borrados.'));
+    /* Solo borra este dispositivo: se olvida de la sincronización para no borrar nada en los demás */
+    S.jobs = []; S.settings = { ...DEFAULT_SETTINGS }; SY.snap = {}; SY.st = newSyncState(); SY.snapSet = JSON.stringify(sharedSettings());
+    await DB.clearPhotos(); await flush(); render(); toast(L('Údaje zmazané.', 'Datos borrados.'));
   }
 };
 function logPdf(j) { logAdd(j, 'out', 'pdf', 'Presupuesto nº ' + j.quoteNo + ': ' + eur(sums(j).total)); }
@@ -1054,6 +1057,181 @@ async function makePdf(j) {
   return { blob: doc.output('blob'), name: 'presupuesto-' + j.quoteNo + '-' + safe + '.pdf' };
 }
 
+/* ---------- Sincronización entre dispositivos (hoja de Google del buzón) ----------
+   Cada dispositivo guarda todo en local y, con internet, sube sus cambios y baja los de los demás.
+   Gana el cambio más reciente; si un pedido cambió en dos sitios a la vez, se juntan sus mensajes y fotos. */
+const SYNC_LOCAL = ['ordersUrl', 'ordersChecked', 'lastBackup'];
+const newSyncState = () => ({ cursor: 0, dirty: {}, base: {}, baseUpd: {}, setUpd: 0, setDirty: false, sent: {}, joined: false, lastOk: '' });
+const SY = { pauseUntil: 0, st: newSyncState(), snap: {}, snapSet: '', ready: false, busy: false, err: '', timer: null, again: false, tried: {} };
+const sharedSettings = () => { const o = { ...S.settings }; SYNC_LOCAL.forEach((k) => delete o[k]); return o; };
+const snapOf = (j) => { const { upd, ...rest } = j; return JSON.stringify(rest); };
+function syncInit() {
+  SY.snap = {}; for (const j of S.jobs) SY.snap[j.id] = snapOf(j);
+  SY.snapSet = JSON.stringify(sharedSettings()); SY.ready = true;
+}
+function trackChanges() {
+  if (!SY.ready) return;
+  const now = Date.now(); const seen = new Set();
+  for (const j of S.jobs) {
+    seen.add(j.id); const s = snapOf(j);
+    if (SY.snap[j.id] !== s) { SY.snap[j.id] = s; j.upd = now; SY.st.dirty[j.id] = { upd: now }; }
+  }
+  for (const id of Object.keys(SY.snap)) if (!seen.has(id)) { delete SY.snap[id]; SY.st.dirty[id] = { upd: now, del: true }; }
+  const ss = JSON.stringify(sharedSettings());
+  if (SY.snapSet !== ss) { SY.snapSet = ss; SY.st.setUpd = now; SY.st.setDirty = true; }
+}
+function syncConf() {
+  const raw = String(S.settings.ordersUrl || '').trim(); if (!raw) return null;
+  try { const u = new URL(raw); const k = u.searchParams.get('k'); return k ? { url: u.origin + u.pathname, k } : null; } catch (e) { return null; }
+}
+const hasDirty = () => Object.keys(SY.st.dirty).length > 0 || SY.st.setDirty;
+function scheduleSync(ms = 4000) { if (!syncConf()) return; clearTimeout(SY.timer); SY.timer = setTimeout(() => doSync(false), ms); }
+async function apiPost(conf, body) {
+  const r = await fetch(conf.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, k: conf.k }) });
+  return r.json();
+}
+const mergeById = (a, b) => { const m = new Map(); [...(a || []), ...(b || [])].forEach((e) => { if (e && e.id && !m.has(e.id)) m.set(e.id, e); }); return [...m.values()].sort((x, y) => new Date(x.at) - new Date(y.at)); };
+const typing = () => { const a = document.activeElement; return a && a.closest && a.closest('#main') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+
+async function doSync(manual) {
+  const conf = syncConf();
+  if (!conf) { if (manual) toast(L('Najprv vlož kód schránky.', 'Primero pega el código del buzón.')); return false; }
+  if (SY.busy) { SY.again = true; return false; }
+  if (!manual && !navigator.onLine) return false;
+  if (!manual && SY.pauseUntil > Date.now()) return false;
+  SY.busy = true; let changed = false;
+  const st = SY.st;
+  try {
+    await flush(true);
+    if (!st.joined) {
+      for (const j of S.jobs) if (!st.dirty[j.id]) st.dirty[j.id] = { upd: j.upd || 1 };
+      if (!st.setDirty) { st.setDirty = true; st.setUpd = 1; }
+    }
+    const sent = JSON.parse(JSON.stringify(st.dirty)); const sentSet = st.setDirty ? st.setUpd : null;
+    /* 1. Fotos nuevas de los pedidos cambiados */
+    for (const id of Object.keys(sent)) {
+      const j = jobById(id); if (!j) continue;
+      for (const pid of j.photos || []) {
+        if (st.sent[pid]) continue;
+        const b = await DB.getPhoto(pid); if (!b) continue;
+        const r = await apiPost(conf, { action: 'putPhoto', id: pid, data: (await blobToDataURL(b)).split(',')[1] });
+        if (r.ok) st.sent[pid] = 1; else if (r.error === 'clave') throw new Error('clave');
+      }
+    }
+    /* 2. Cambios: subir lo nuestro y bajar lo de los demás */
+    const sentSnap = {};
+    const changes = Object.keys(sent).map((id) => {
+      const j = jobById(id);
+      const prev = st.baseUpd[id] || 0;
+      if (sent[id].del || !j) return { id, tipo: 'job', upd: sent[id].upd, prev, deleted: true };
+      sentSnap[id] = snapOf(j);
+      return { id, tipo: 'job', upd: j.upd || sent[id].upd, prev, data: JSON.parse(JSON.stringify(j)) };
+    });
+    if (sentSet !== null) changes.push({ id: 'settings', tipo: 'settings', upd: sentSet, data: sharedSettings() });
+    const res = await apiPost(conf, { action: 'sync', since: st.cursor, changes });
+    /* Si el programa de Google aún no tiene la sincronización, no insistir (no gastar el cupo del formulario) */
+    if (!res.ok && res.error !== 'clave') { SY.pauseUntil = Date.now() + 3600000; throw new Error('servidor'); }
+    if (!res.ok) throw new Error(res.error || 'sync');
+    changed = applyRows(res.rows || [], sent);
+    for (const id of Object.keys(sent)) if (st.dirty[id] && st.dirty[id].upd === sent[id].upd) {
+      delete st.dirty[id];
+      if (sentSnap[id]) { st.base[id] = sentSnap[id]; st.baseUpd[id] = (jobById(id) || {}).upd || sent[id].upd; } else { delete st.base[id]; delete st.baseUpd[id]; }
+    }
+    if (sentSet !== null && st.setUpd === sentSet) st.setDirty = false;
+    st.cursor = res.cursor; st.joined = true; st.lastOk = new Date().toISOString(); SY.err = '';
+    await flush(true);
+    if (manual) toast(L('Synchronizované.', 'Sincronizado.'));
+  } catch (e) {
+    SY.err = e.message === 'clave' ? 'clave' : e.message === 'servidor' ? 'servidor' : 'red';
+    if (manual && SY.err === 'servidor') toast(L('Program v Google ešte nevie synchronizovať. Laura ho musí aktualizovať.', 'El programa de Google aún no sabe sincronizar. Laura tiene que actualizarlo.'), 6000);
+    else if (manual) toast(SY.err === 'clave' ? L('Kód schránky nie je správny.', 'El código del buzón no es correcto.') : L('Nepodarilo sa spojiť. Máš internet?', 'No se ha podido conectar. ¿Hay internet?'));
+  } finally { SY.busy = false; }
+  if (changed || manual || route().screen === 'ajustes') { if (!typing()) render(); }
+  fetchMissingPhotos(conf);
+  if (SY.again || hasDirty()) { SY.again = false; if (hasDirty() && !SY.err) scheduleSync(3000); }
+  return !SY.err;
+}
+
+function applyRows(rows, sent = {}) {
+  const st = SY.st; let changed = false;
+  for (const r of rows) {
+    if (r.tipo === 'settings') {
+      if (!r.data || (st.setDirty && st.setUpd > r.upd)) continue;
+      const keep = {}; SYNC_LOCAL.forEach((k) => { keep[k] = S.settings[k]; });
+      const qc = Math.max(num(S.settings.quoteCounter), num(r.data.quoteCounter));
+      const before = JSON.stringify(sharedSettings());
+      S.settings = { ...DEFAULT_SETTINGS, ...r.data, ...keep, quoteCounter: qc };
+      SY.snapSet = JSON.stringify(sharedSettings()); st.setDirty = false; st.setUpd = r.upd;
+      if (qc !== num(r.data.quoteCounter)) { st.setDirty = true; st.setUpd = Date.now(); }
+      if (before !== SY.snapSet) changed = true;
+      continue;
+    }
+    const local = jobById(r.id); const ld = st.dirty[r.id];
+    if (sent[r.id] && local && (local.upd || 0) === r.upd) continue; /* nuestro propio cambio, aceptado */
+    if (r.deleted) {
+      if (local && !(ld && ld.upd > r.upd)) { S.jobs = S.jobs.filter((x) => x.id !== r.id); delete SY.snap[r.id]; delete st.dirty[r.id]; delete st.base[r.id]; delete st.baseUpd[r.id]; changed = true; }
+      continue;
+    }
+    if (!r.data) continue;
+    if (!local) {
+      if (ld && ld.del && ld.upd > r.upd) continue;
+      ensureLog(r.data); S.jobs.push(r.data); SY.snap[r.id] = snapOf(r.data); st.base[r.id] = snapOf(r.data); st.baseUpd[r.id] = r.upd; delete st.dirty[r.id]; changed = true; continue;
+    }
+    if ((local.upd || 0) === r.upd) { st.base[r.id] = snapOf(r.data); st.baseUpd[r.id] = r.upd; continue; }
+    let next = r.data;
+    if (ld) {
+      /* Cambiado en los dos sitios: de cada dato se queda el que cambió aquí; si no, el de fuera. Mensajes y fotos se juntan. */
+      const base = st.base[r.id] ? JSON.parse(st.base[r.id]) : {};
+      next = {};
+      for (const k of new Set([...Object.keys(r.data), ...Object.keys(local)])) {
+        next[k] = JSON.stringify(local[k]) !== JSON.stringify(base[k]) ? local[k] : r.data[k];
+      }
+      next.log = mergeById(local.log, r.data.log);
+      next.photos = [...new Set([...(local.photos || []), ...(r.data.photos || [])])];
+    }
+    ensureLog(next);
+    S.jobs = S.jobs.map((x) => (x.id === r.id ? next : x));
+    st.base[r.id] = snapOf(r.data); st.baseUpd[r.id] = r.upd;
+    if (snapOf(next) !== snapOf(r.data)) { next.upd = Date.now(); st.dirty[r.id] = { upd: next.upd }; }
+    else { next.upd = r.upd; delete st.dirty[r.id]; }
+    SY.snap[r.id] = snapOf(next);
+    changed = true;
+  }
+  return changed;
+}
+
+async function fetchMissingPhotos(conf) {
+  if (!conf || !navigator.onLine) return;
+  let got = 0;
+  for (const j of S.jobs) for (const pid of j.photos || []) {
+    if (got >= 15 || SY.tried[pid]) continue;
+    if (await DB.getPhoto(pid)) continue;
+    SY.tried[pid] = 1;
+    try {
+      const r = await (await fetch(conf.url + '?k=' + encodeURIComponent(conf.k) + '&action=photo&id=' + encodeURIComponent(pid))).json();
+      if (r.ok && r.data) { await DB.setPhoto(pid, b64ToBlob(r.data)); SY.st.sent[pid] = 1; got++; }
+    } catch (e) { delete SY.tried[pid]; return; }
+  }
+  if (got) { const { screen, id } = route(); if (screen === 'ficha') loadPhotos(id); }
+}
+function syncStatusText() {
+  if (!syncConf()) return '';
+  if (SY.err === 'clave') return L('Kód schránky nie je správny.', 'El código del buzón no es correcto.');
+  if (SY.err === 'servidor') return L('Program v Google treba aktualizovať.', 'Falta actualizar el programa de Google.');
+  const pend = hasDirty();
+  if (!SY.st.lastOk) return L('Ešte nesynchronizované.', 'Aún sin sincronizar.');
+  const min = Math.round((Date.now() - new Date(SY.st.lastOk).getTime()) / 60000);
+  const ago = min < 1 ? L('práve teraz', 'ahora mismo') : min < 60 ? L('pred ' + min + ' min', 'hace ' + min + ' min') : L('pred ' + Math.round(min / 60) + ' h', 'hace ' + Math.round(min / 60) + ' h');
+  return L('Synchronizované ', 'Sincronizado ') + ago + '.' + (pend ? L(' Zmeny čakajú na internet.', ' Hay cambios esperando internet.') : '');
+}
+let syncTick = null;
+function startSyncLoop() {
+  window.addEventListener('online', () => doSync(false));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') doSync(false); });
+  clearInterval(syncTick); syncTick = setInterval(() => { if (document.visibilityState === 'visible') doSync(false); }, 60000);
+  doSync(false);
+}
+
 /* ---------- Ejemplos ---------- */
 /* ---------- Pedidos del formulario web (buzón de Google, ver google/) ---------- */
 const WEB_KIND = { 'Reparación / reforma': 'Reforma', 'Albañilería': 'Albañilería', 'Electricidad': 'Electricidad', 'Fontanería': 'Fontanería', 'Pladur': 'Pladur', 'Suelos': 'Suelos', 'Carpintería': 'Carpintería', 'Impermeabilización': 'Impermeabilización', 'Pintura': 'Pintura' };
@@ -1074,6 +1252,7 @@ async function orderToJob(o) {
     title: first.length > 70 ? first.slice(0, 67).trim() + '…' : first || kind,
     avail: o.cuando || '',
     msg: 'Pedido de la web, ' + fmtDate(day) + ' ' + String(o.recibido || '').slice(11, 16) + '\nServicio: ' + serv.join(', ') + (o.cuando ? '\nCuándo: ' + o.cuando : '') + '\n\n' + desc });
+  j.id = 'web-' + o.id; /* mismo id en todos los dispositivos: así no se duplica al sincronizar */
   j.createdAt = day; j.bookedOn = day; j.webId = o.id;
   for (const b64 of o.fotos || []) {
     try { const pid = uid(); await DB.setPhoto(pid, b64ToBlob(b64)); j.photos.push(pid); } catch (e) { /* foto dañada */ }
@@ -1094,7 +1273,7 @@ async function fetchOrders(manual) {
       const list = res.pedidos || [];
       if (!list.length) break;
       for (const o of list) {
-        if (S.jobs.some((x) => x.webId === o.id)) continue;
+        if (S.jobs.some((x) => x.webId === o.id) || (SY.st.dirty['web-' + o.id] || {}).del) continue;
         S.jobs.push(await orderToJob(o)); added++;
       }
       await flush();
@@ -1138,6 +1317,7 @@ async function start() {
   try {
     const [jobs, settings] = await Promise.all([DB.get('jobs'), DB.get('settings')]);
     if (Array.isArray(jobs)) { S.jobs = jobs; S.jobs.forEach(ensureLog); }
+    const sy = await DB.get('sync'); if (sy) SY.st = { ...newSyncState(), ...sy };
     if (settings) S.settings = { ...DEFAULT_SETTINGS, ...settings };
   } catch (e) { /* primer arranque */ }
   /* Texto compartido desde WhatsApp (Android: Compartir > Mi Vecino) */
@@ -1147,9 +1327,11 @@ async function start() {
     S.pasteText = shared; S.draft = parseMsg(shared);
     history.replaceState(null, '', location.pathname + '#nuevo');
   }
+  syncInit();
   dailyStatuses();
   render();
   autoCheckOrders();
+  startSyncLoop();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     const hadSW = !!navigator.serviceWorker.controller;
