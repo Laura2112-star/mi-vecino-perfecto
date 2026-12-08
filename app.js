@@ -2,14 +2,21 @@
    Todo se guarda en el propio móvil (IndexedDB). Sin servidor, sin cuentas. */
 'use strict';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 /* ---------- Constantes ---------- */
-const ST = ['Nuevo', 'Visita', 'Presupuesto enviado', 'Aceptado', 'En curso', 'Terminado, por cobrar', 'Cobrado', 'Descartado'];
-const ST_SHORT = ['Nuevo', 'Visita', 'Presupuesto enviado', 'Aceptado', 'En curso', 'Por cobrar', 'Cobrado', 'Descartado'];
+const ST = ['Nové', 'Obhliadka', 'Ponuka odoslaná', 'Prijaté', 'Prebieha', 'Hotové, nezaplatené', 'Zaplatené', 'Zrušené'];
+const ST_SHORT = ['Nové', 'Obhliadka', 'Ponuka odoslaná', 'Prijaté', 'Prebieha', 'Nezaplatené', 'Zaplatené', 'Zrušené'];
 const COL = [['#c2490a', '#ffffff'], ['#ffe9d6', '#8c380b'], ['#e6edf5', '#1f4468'], ['#d3eaed', '#0f4c55'], ['#0f4c55', '#ffffff'], ['#ffe9d6', '#8c380b'], ['#ebeff0', '#43565a'], ['#ebeff0', '#43565a']];
-const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const DAYS_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+/* Texto para Michal en eslovaco; MONTHS (español) solo sirve para leer los mensajes de los clientes */
+const DAYS = ['nedeľa', 'pondelok', 'utorok', 'streda', 'štvrtok', 'piatok', 'sobota'];
+const DAYS_SHORT = ['Ne', 'Po', 'Ut', 'St', 'Št', 'Pi', 'So'];
+const MES = ['januára', 'februára', 'marca', 'apríla', 'mája', 'júna', 'júla', 'augusta', 'septembra', 'októbra', 'novembra', 'decembra'];
+const KIND_SK = { 'Fontanería': 'Vodoinštalácia', 'Electricidad': 'Elektrina', 'Pladur': 'Sadrokartón', 'Suelos': 'Podlahy', 'Carpintería': 'Stolárske práce', 'Impermeabilización': 'Hydroizolácia (vlhkosť)', 'Albañilería': 'Murárske práce', 'Pintura': 'Maľovanie', 'Reforma': 'Rekonštrukcia', 'Otro': 'Iné' };
+const kindSK = (k) => KIND_SK[k] || k;
+/* Položky ponuky: Michal vyberá po slovensky, do PDF ide španielsky text */
+const CONCEPTS = [['Materiál', 'Material'], ['Práca', 'Mano de obra'], ['Doprava', 'Desplazamiento'], ['Obhliadka a diagnostika', 'Visita y diagnóstico'], ['Demontáž', 'Desmontaje'], ['Montáž a inštalácia', 'Montaje e instalación'], ['Odvoz sutiny a odpadu', 'Retirada de escombros'], ['Upratovanie po práci', 'Limpieza final'], ['Maľovanie', 'Pintura'], ['Sadrokartón (dosky a profily)', 'Placas y perfiles de pladur'], ['Obklad a dlažba', 'Alicatado y solado'], ['Výmena vodovodnej batérie', 'Sustitución de grifo'], ['Oprava úniku vody', 'Reparación de fuga de agua'], ['Zásuvky a vypínače', 'Enchufes e interruptores'], ['Svietidlá', 'Lámparas y puntos de luz'], ['Laminátová podlaha', 'Suelo laminado'], ['Lišty', 'Rodapiés'], ['Hydroizolácia', 'Impermeabilización'], ['Oprava dverí', 'Ajuste y reparación de puerta'], ['Montáž poličiek a nábytku', 'Montaje de estanterías y muebles'], ['Oprava žalúzií', 'Reparación de persiana']];
+const conceptSK = (t) => (CONCEPTS.find((c) => c[1] === t) || [])[0] || '';
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const KINDS = [
   ['Fontanería', /grifo|fuga|gotea|goteo|cisterna|tuber|desag|ducha|wc|v[aá]ter|inodoro|lavabo|fregadero|termo|calentador|atasc|agua/i],
@@ -47,7 +54,7 @@ const DEFAULT_SETTINGS = {
   lastBackup: ''
 };
 /* Ajustes que faltan por rellenar (se avisan en la app) */
-const REQUIRED = [['phone', 'teléfono'], ['nif', 'NIF'], ['payment', 'forma de pago'], ['email', 'correo']];
+const REQUIRED = [['phone', 'telefón'], ['nif', 'NIF'], ['payment', 'spôsob platby'], ['email', 'e-mail']];
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -60,9 +67,10 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
 const round2 = (n) => Math.round(n * 100) / 100;
 const eur = (n) => round2(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-const longDate = (s) => { const d = parseISO(s); return DAYS[d.getDay()] + ' ' + d.getDate() + ' de ' + MONTHS[d.getMonth()]; };
+const longDate = (s) => { const d = parseISO(s); return DAYS[d.getDay()] + ' ' + d.getDate() + '. ' + MES[d.getMonth()]; };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const shortDate = (s) => { const d = parseISO(s); return DAYS_SHORT[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3); };
+const shortDate = (s) => { const d = parseISO(s); return DAYS_SHORT[d.getDay()] + ' ' + d.getDate() + '. ' + (d.getMonth() + 1) + '.'; };
+const skDate = (s) => { const d = parseISO(s); return d.getDate() + '. ' + (d.getMonth() + 1) + '. ' + d.getFullYear(); };
 const fmtDate = (s) => { const d = parseISO(s); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const digits = (s) => String(s || '').replace(/\D/g, '');
@@ -115,7 +123,7 @@ const DB = (() => {
 const S = { jobs: [], settings: { ...DEFAULT_SETTINGS }, filter: 0, search: '', weekOffset: 0, draft: null, pasteText: '' };
 let saveTimer = null;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 250); }
-async function flush() { clearTimeout(saveTimer); try { await DB.set('jobs', S.jobs); await DB.set('settings', S.settings); } catch (e) { toast('No se ha podido guardar. ¿Queda espacio en el móvil?'); } }
+async function flush() { clearTimeout(saveTimer); try { await DB.set('jobs', S.jobs); await DB.set('settings', S.settings); } catch (e) { toast('Nepodarilo sa uložiť. Je v mobile dosť miesta?'); } }
 window.addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 
@@ -136,11 +144,11 @@ const promoOn = (j) => (j.promo === null || j.promo === undefined ? promoAuto(j)
 function promoReason(j) {
   const p = S.settings;
   const booked = j.bookedOn || j.createdAt || todayISO();
-  if (!p.promoOn) return 'La promoción está desactivada en Ajustes.';
-  if (booked > p.promoBookBy) return 'Reservó el ' + fmtDate(booked) + ', después del ' + fmtDate(p.promoBookBy) + '.';
-  if (!j.date) return 'Reservó a tiempo. Vale si el trabajo es entre el ' + fmtDate(p.promoFrom) + ' y el ' + fmtDate(p.promoTo) + '.';
-  if (j.date >= p.promoFrom && j.date <= p.promoTo) return 'Reservó el ' + fmtDate(booked) + ' y el trabajo es el ' + fmtDate(j.date) + '.';
-  return 'El trabajo es el ' + fmtDate(j.date) + ', fuera de las fechas de la promoción.';
+  if (!p.promoOn) return 'Akcia je vypnutá v Nastaveniach.';
+  if (booked > p.promoBookBy) return 'Objednal ' + skDate(booked) + ', po termíne ' + skDate(p.promoBookBy) + '.';
+  if (!j.date) return 'Objednal včas. Platí, ak bude práca od ' + skDate(p.promoFrom) + ' do ' + skDate(p.promoTo) + '.';
+  if (j.date >= p.promoFrom && j.date <= p.promoTo) return 'Objednal ' + skDate(booked) + ' a práca je ' + skDate(j.date) + '.';
+  return 'Práca je ' + skDate(j.date) + ', mimo termínu akcie.';
 }
 function sums(j) {
   const sub = j.lines.reduce((a, l) => a + num(l.e), 0);
@@ -170,21 +178,21 @@ function parseMsg(raw) {
   let name = (m.match(new RegExp('(?:\\b[Ss]oy|[Mm]e llamo|[Mm]i nombre es|[Dd]e parte de|[Ll]e escribe|[Tt]e escribe)\\s+' + NAME)) || [])[1] || '';
   if (!name) { const sig = m.match(new RegExp('(?:[Gg]racias|[Uu]n saludo|[Ss]aludos|[Aa]tentamente)[,.!]*\\s*\\n?\\s*' + NAME + '\\s*$')); if (sig) name = sig[1]; }
   if (!name && sender && !/^\+?\d[\d\s]+$/.test(sender)) name = sender;
-  if (name) found.push('nombre');
+  if (name) found.push('meno');
   let phone = ((m.match(/(?:\+34|0034)?[\s.-]?[6789](?:[\s.-]?\d){8}\b/) || [])[0] || '').trim();
   if (!phone && sender && /^\+?\d[\d\s]+$/.test(sender)) phone = sender;
-  if (phone) { phone = phone.replace(/^(\+34|0034)[\s.-]?/, ''); const d = digits(phone); phone = d.length === 9 ? d.slice(0, 3) + ' ' + d.slice(3, 6) + ' ' + d.slice(6) : phone; found.push('teléfono'); }
+  if (phone) { phone = phone.replace(/^(\+34|0034)[\s.-]?/, ''); const d = digits(phone); phone = d.length === 9 ? d.slice(0, 3) + ' ' + d.slice(3, 6) + ' ' + d.slice(6) : phone; found.push('telefón'); }
   const email = (m.match(/[\w.+-]+@[\w-]+\.[\w.]+/) || [])[0] || '';
-  if (email) found.push('correo');
+  if (email) found.push('e-mail');
   const zl = zonesList();
   let zone = zl.filter((z) => low.includes(z.toLowerCase())).sort((a, b) => b.length - a.length)[0] || '';
   if (!zone) { const k = Object.keys(ZONE_ALIASES).find((a) => new RegExp('\\b' + a + '\\b', 'i').test(m)); if (k) zone = ZONE_ALIASES[k]; }
-  if (zone) found.push('zona');
+  if (zone) found.push('obec');
   const addrM = m.match(/\b((?:c\/|calle|c\.|avda\.?|avenida|av\.|plaza|pza\.?|paseo|p[oº]\.|camino|ronda|travesía|urbanizaci[oó]n|urb\.)\s*[^,.\n]{2,60}?(?:,?\s*(?:n[ºo°.]?\s*)?\d+[a-zA-Z]?)(?:[,\s]+(?:\d+[ºª]?\s*[a-zA-Z]?|portal\s*\d+|piso\s*\d+|bajo|ático|esc\.?\s*\w+)){0,3})/i);
   const addr = addrM ? addrM[1].trim() : '';
-  if (addr) found.push('dirección');
+  if (addr) found.push('adresa');
   const k = KINDS.find((x) => x[1].test(m));
-  if (k) found.push('tipo');
+  if (k) found.push('druh práce');
   const sentences = m.split(/(?<=[.!?¡¿])\s+|\n+/).map((x) => x.replace(/^[¡¿\s]+/, '').trim()).filter(Boolean);
   const isGreeting = (x) => /^(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches)\b[^a-z]*$/i.test(x) || /^(hola|buenas)[,!. ]+(michal|soy|me llamo)/i.test(x);
   let title = (k && sentences.find((x) => k[1].test(x) && !/^(soy|me llamo)/i.test(x))) || sentences.find((x) => !isGreeting(x) && !/^(soy|me llamo|mi tel|mi n[uú]mero)/i.test(x)) || '';
@@ -199,8 +207,8 @@ function parseMsg(raw) {
   while ((dm = dateRe.exec(m))) avail.push(dm[0]);
   const hourRe = /\b(?:a\s+las?|desde\s+las?|sobre\s+las?|antes\s+de\s+las?|despu[eé]s\s+de\s+las?)\s+\d{1,2}(?::\d{2})?(?:\s*h)?\b/gi;
   while ((dm = hourRe.exec(m))) avail.push(dm[0]);
-  const availText = [...new Set(avail.map((a) => a.toLowerCase()))].join(', ');
-  if (availText) found.push('días');
+  const availText = [...new Set(avail.map((a) => availSK(a.toLowerCase())))].join(', ');
+  if (availText) found.push('kedy môže');
   /* Fecha probable: primera fecha explícita "15 de enero" o "15/01" */
   let date = '';
   const dExp = m.match(/\b(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/i) || m.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
@@ -218,20 +226,36 @@ function parseMsg(raw) {
   return { name, phone, email, zone, addr, kind: k ? k[0] : 'Otro', title, avail: availText, date, found, msg: m };
 }
 
+/* Prekladá dni a časy zo španielčiny do slovenčiny */
+function availSK(a) {
+  const W = [[/pasado ma[nñ]ana/, 'pozajtra'], [/fin de semana/, 'cez víkend'], [/la semana que viene|pr[oó]xima semana/, 'budúci týždeň'], [/esta semana/, 'tento týždeň'],
+    [/\blunes\b/, 'pondelok'], [/\bmartes\b/, 'utorok'], [/mi[eé]rcoles/, 'streda'], [/\bjueves\b/, 'štvrtok'], [/\bviernes\b/, 'piatok'], [/s[aá]bado/, 'sobota'], [/\bdomingo\b/, 'nedeľa'],
+    [/(por la\s+)?tarde/, 'poobede'], [/(por la\s+)?noche/, 'večer'], [/(al\s+)?mediod[ií]a/, 'na obed']];
+  let out = a;
+  const dm = a.match(/^(\d{1,2})\s+de\s+(\w+)$/);
+  if (dm && MONTHS.includes(dm[2])) return dm[1] + '. ' + MES[MONTHS.indexOf(dm[2])];
+  const hm = a.match(/^(a|desde|sobre|antes de|despu[eé]s de)\s+las?\s+(.+)$/);
+  if (hm) return ({ a: 'o', desde: 'od', sobre: 'okolo', 'antes de': 'pred' }[hm[1]] || 'po') + ' ' + hm[2].replace(/\s*h$/, '') + ' h';
+  if (/ma[nñ]ana$/.test(a) && a.includes(' ')) out = out.replace(/(por la\s+)?ma[nñ]ana$/, 'doobeda');
+  else if (/^ma[nñ]ana$/.test(a)) return 'zajtra';
+  for (const [re, sk] of W) if (typeof sk === 'string') out = out.replace(re, sk);
+  return out.replace(/^ma[nñ]ana\b/, 'zajtra').replace(/\s+/g, ' ').trim();
+}
+
 /* ---------- Trabajos ---------- */
 function newJob(d) {
   return {
     id: uid(), createdAt: todayISO(), bookedOn: todayISO(),
     name: d.name || '', phone: d.phone || '', email: d.email || '', zone: d.zone || '', addr: d.addr || '',
-    kind: d.kind || 'Otro', title: d.title || d.kind || 'Trabajo sin título', st: 0, date: d.date || '', h: '',
-    notes: d.avail ? 'Disponibilidad: ' + d.avail : '', msg: d.msg || '',
+    kind: d.kind || 'Otro', title: d.title || d.kind || 'Trabajo', st: 0, date: d.date || '', h: '',
+    notes: d.avail ? 'Môže: ' + d.avail : '', msg: d.msg || '',
     promo: null, iva: num(S.settings.ivaDefault), lines: [{ t: 'Material', e: '' }, { t: 'Mano de obra', e: '' }],
     photos: [], quoteNo: '', quoteDate: '', quoteNotes: ''
   };
 }
 const statusBadge = (j) => `<span class="badge" style="background:${COL[j.st][0]};color:${COL[j.st][1]}">${esc(ST_SHORT[j.st])}</span>`;
-const whenText = (j) => (j.date ? shortDate(j.date) + (j.h ? ', ' + j.h : '') : 'Sin fecha');
-const placeText = (j) => [j.name || 'Sin nombre', j.zone].filter(Boolean).join(', ');
+const whenText = (j) => (j.date ? shortDate(j.date) + (j.h ? ', ' + j.h : '') : 'Bez dátumu');
+const placeText = (j) => [j.name || 'Bez mena', j.zone].filter(Boolean).join(', ');
 const byWhen = (a, b) => ((a.date || '9999') + (a.h || '99')).localeCompare((b.date || '9999') + (b.h || '99'));
 
 /* ---------- Rutas ---------- */
@@ -248,13 +272,13 @@ const ICONS = {
   agenda: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', nuevo: 'M12 5v14M5 12h14',
   ajustes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
 };
-const TAB_LIST = [['hoy', 'Hoy'], ['trabajos', 'Trabajos'], ['nuevo', 'Nuevo'], ['agenda', 'Agenda'], ['ajustes', 'Ajustes']];
+const TAB_LIST = [['hoy', 'Dnes'], ['trabajos', 'Zákazky'], ['nuevo', 'Nová'], ['agenda', 'Kalendár'], ['ajustes', 'Nastavenia']];
 
 function setHead(h, sub, back) {
   $('#heading').textContent = h;
   $('#subheading').textContent = sub || '';
   $('#back').hidden = !back;
-  document.title = h + ' · Mi Vecino Perfecto';
+  document.title = h + ' · Mi Vecino';
 }
 function renderTabs(screen) {
   const active = { ficha: 'trabajos', presupuesto: 'trabajos', copia: 'ajustes' }[screen] || screen;
@@ -277,198 +301,203 @@ const SCREENS = {
     const today = S.jobs.filter((j) => j.date === t && j.st < 7).sort(byWhen);
     const tom = iso(addDays(new Date(), 1));
     const tomorrow = S.jobs.filter((j) => j.date === tom && j.st < 7).sort(byWhen);
-    setHead(cap(longDate(t)), today.length ? today.length + (today.length === 1 ? ' trabajo hoy' : ' trabajos hoy') : 'Hoy no hay trabajos', false);
+    const n = today.length;
+    setHead(cap(longDate(t)), n ? 'Dnes: ' + n + (n === 1 ? ' zákazka' : n < 5 ? ' zákazky' : ' zákaziek') : 'Dnes nemáš žiadnu zákazku', false);
     const pend = S.jobs.filter((j) => j.st === 0 || j.st === 1 || j.st === 5).sort(byWhen);
     const miss = missingSettings();
     const days = S.settings.lastBackup ? Math.floor((Date.now() - new Date(S.settings.lastBackup).getTime()) / 86400000) : null;
     let out = '';
-    if (miss.length) out += `<div class="banner warn"><span>Faltan datos del negocio para los presupuestos: ${esc(miss.join(', '))}.</span><button class="link-btn" data-go="ajustes">Rellenar</button></div>`;
+    if (miss.length) out += `<div class="banner warn"><span>Na cenové ponuky chýbajú údaje: ${esc(miss.join(', '))}.</span><button class="link-btn" data-go="ajustes">Doplniť</button></div>`;
     if (!S.jobs.length) {
-      out += `<div class="empty"><p>Aún no hay trabajos guardados.</p><p class="small">Cuando te llegue un pedido por WhatsApp, cópialo y pulsa <strong>Nuevo</strong>.</p><button class="btn orange" data-go="nuevo">Nuevo trabajo</button></div>`;
+      out += `<div class="empty"><p>Zatiaľ nemáš uložené žiadne zákazky.</p><p class="small">Keď ti príde objednávka cez WhatsApp, skopíruj správu a stlač <strong>Nová</strong>.</p><button class="btn orange" data-go="nuevo">Nová zákazka</button></div>`;
     }
     if (today.length) out += `<div class="stack">${today.map(cardHTML).join('')}</div>`;
-    if (tomorrow.length) out += `<section><h2>Mañana</h2>${tomorrow.map(rowHTML).join('')}</section>`;
+    if (tomorrow.length) out += `<section><h2>Zajtra</h2>${tomorrow.map(rowHTML).join('')}</section>`;
     if (pend.length) {
-      out += `<section><h2>Pendiente</h2>${pend.map((j) => `<button class="list-item" data-open="${j.id}"><span class="l"><span class="t" style="font-size:16px">${j.st === 5 ? 'Cobrar' : j.st === 0 ? 'Contestar' : 'Visitar y presupuestar'}</span><span class="muted small">${esc(placeText(j))} · ${esc(j.title)}</span></span><span class="amount">${j.st === 5 ? eur(sums(j).total) : ''}</span></button>`).join('')}</section>`;
+      out += `<section><h2>Treba vybaviť</h2>${pend.map((j) => `<button class="list-item" data-open="${j.id}"><span class="l"><span class="t" style="font-size:16px">${j.st === 5 ? 'Vybrať peniaze' : j.st === 0 ? 'Odpovedať' : 'Obhliadka a ponuka'}</span><span class="muted small">${esc(placeText(j))} · ${esc(kindSK(j.kind))}</span></span><span class="amount">${j.st === 5 ? eur(sums(j).total) : ''}</span></button>`).join('')}</section>`;
     }
-    const bkTxt = days === null ? 'Aún no has hecho ninguna copia de seguridad.' : days === 0 ? 'Copia de seguridad hecha hoy.' : 'Última copia hace ' + days + (days === 1 ? ' día.' : ' días.');
-    out += `<div class="banner ${S.jobs.length && (days === null || days > 7) ? 'warn' : ''}"><span>Todo se guarda en este móvil y funciona sin cobertura. ${bkTxt}</span><button class="link-btn" data-act="backup">Hacer copia</button></div>`;
+    const bkTxt = days === null ? 'Ešte si nespravil žiadnu zálohu.' : days === 0 ? 'Záloha spravená dnes.' : 'Posledná záloha pred ' + days + (days === 1 ? ' dňom.' : ' dňami.');
+    out += `<div class="banner ${S.jobs.length && (days === null || days > 7) ? 'warn' : ''}"><span>Všetko sa ukladá v tomto mobile a funguje aj bez signálu. ${bkTxt}</span><button class="link-btn" data-act="backup">Zálohovať</button></div>`;
     return out;
   },
 
   trabajos() {
-    setHead('Trabajos', S.jobs.filter((j) => j.st < 6).length + ' abiertos', false);
+    setHead('Zákazky', 'Otvorené: ' + S.jobs.filter((j) => j.st < 6).length, false);
     const groups = [(j) => j.st < 6, (j) => j.st >= 2 && j.st <= 5, (j) => j.st >= 6];
     const q = S.search.trim().toLowerCase();
-    const list = S.jobs.filter(groups[S.filter]).filter((j) => !q || [j.name, j.zone, j.title, j.phone, j.addr, j.notes].join(' ').toLowerCase().includes(q)).sort(byWhen);
-    return `<input class="in" type="search" id="search" placeholder="Buscar por nombre, zona, trabajo…" value="${esc(S.search)}" aria-label="Buscar">
-      <div class="grid3">${['Abiertos', 'Por cerrar', 'Terminados'].map((l, i) => `<button class="seg" data-filter="${i}" aria-pressed="${S.filter === i}">${l}</button>`).join('')}</div>
-      <div id="joblist">${list.length ? list.map(rowHTML).join('') : '<p class="muted">No hay trabajos en este grupo.</p>'}</div>`;
+    const list = S.jobs.filter(groups[S.filter]).filter((j) => !q || [j.name, j.zone, j.title, kindSK(j.kind), j.phone, j.addr, j.notes].join(' ').toLowerCase().includes(q)).sort(byWhen);
+    return `<input class="in" type="search" id="search" placeholder="Hľadať meno, obec, prácu…" value="${esc(S.search)}" aria-label="Hľadať">
+      <div class="grid3">${['Otvorené', 'Na uzavretie', 'Hotové'].map((l, i) => `<button class="seg" data-filter="${i}" aria-pressed="${S.filter === i}">${l}</button>`).join('')}</div>
+      <div id="joblist">${list.length ? list.map(rowHTML).join('') : '<p class="muted">V tejto skupine nie sú žiadne zákazky.</p>'}</div>`;
   },
 
   agenda() {
     const now = new Date();
     const monday = addDays(now, -((now.getDay() + 6) % 7) + S.weekOffset * 7);
     const days = [...Array(7)].map((_, i) => iso(addDays(monday, i)));
-    const lbl = 'Del ' + parseISO(days[0]).getDate() + ' de ' + MONTHS[parseISO(days[0]).getMonth()] + ' al ' + parseISO(days[6]).getDate() + ' de ' + MONTHS[parseISO(days[6]).getMonth()];
-    setHead('Agenda', lbl, false);
+    const lbl = parseISO(days[0]).getDate() + '. ' + MES[parseISO(days[0]).getMonth()] + ' – ' + parseISO(days[6]).getDate() + '. ' + MES[parseISO(days[6]).getMonth()];
+    setHead('Kalendár', lbl, false);
     const t = todayISO();
     const noDate = S.jobs.filter((j) => !j.date && j.st < 6);
-    return `<div class="grid3"><button class="seg" data-week="-1">Anterior</button><button class="seg" data-week="0" aria-pressed="${S.weekOffset === 0}">Esta semana</button><button class="seg" data-week="1">Siguiente</button></div>
+    return `<div class="grid3"><button class="seg" data-week="-1">Predošlý</button><button class="seg" data-week="0" aria-pressed="${S.weekOffset === 0}">Tento týždeň</button><button class="seg" data-week="1">Ďalší</button></div>
       <div>${days.map((d) => {
         const js = S.jobs.filter((j) => j.date === d && j.st < 7).sort(byWhen);
         const dd = parseISO(d);
-        return `<div class="day"><div class="dl" style="color:${d === t ? '#c2490a' : '#14262a'}"><div class="small" style="font-weight:600">${DAYS_SHORT[dd.getDay()]}</div><div class="n">${dd.getDate()}</div></div><div class="dj">${js.length ? js.map((j) => `<button class="chip" data-open="${j.id}" style="background:${COL[j.st][0]};color:${COL[j.st][1]}"><strong>${esc(j.h || '--:--')}</strong> ${esc(j.title)}<br>${esc(placeText(j))}</button>`).join('') : '<span class="muted" style="padding-top:10px">Libre</span>'}</div></div>`;
+        return `<div class="day"><div class="dl" style="color:${d === t ? '#c2490a' : '#14262a'}"><div class="small" style="font-weight:600">${DAYS_SHORT[dd.getDay()]}</div><div class="n">${dd.getDate()}</div></div><div class="dj">${js.length ? js.map((j) => `<button class="chip" data-open="${j.id}" style="background:${COL[j.st][0]};color:${COL[j.st][1]}"><strong>${esc(j.h || '--:--')}</strong> ${esc(kindSK(j.kind))}<br>${esc(placeText(j))}</button>`).join('') : '<span class="muted" style="padding-top:10px">Voľno</span>'}</div></div>`;
       }).join('')}</div>
-      ${noDate.length ? `<section><h2>Sin fecha</h2>${noDate.map(rowHTML).join('')}</section>` : ''}`;
+      ${noDate.length ? `<section><h2>Bez dátumu</h2>${noDate.map(rowHTML).join('')}</section>` : ''}`;
   },
 
   nuevo() {
-    setHead('Nuevo trabajo', 'Pega el mensaje y la app saca los datos', false);
+    setHead('Nová zákazka', 'Vlož správu a appka vytiahne údaje', false);
     const d = S.draft;
     let out = `<div class="stack">
-      <label class="f" for="paste">Mensaje del cliente (WhatsApp, correo…)</label>
-      <textarea id="paste" class="in paste" placeholder="Mantén pulsado el mensaje en WhatsApp, Copiar, y pégalo aquí.">${esc(S.pasteText)}</textarea>
-      <div class="grid2"><button class="btn ghost" data-act="paste">Pegar</button><button class="btn" data-act="parse">Rellenar la ficha</button></div>
-      <button class="link-btn" style="align-self:flex-start;padding:0" data-act="manual">O rellenar a mano, sin mensaje</button>
+      <label class="f" for="paste">Správa od zákazníka (WhatsApp, e-mail…)</label>
+      <textarea id="paste" class="in paste" placeholder="Vo WhatsAppe podrž správu, daj Kopírovať a vlož ju sem.">${esc(S.pasteText)}</textarea>
+      <div class="grid2"><button class="btn ghost" data-act="paste">Vložiť</button><button class="btn" data-act="parse">Vyplniť kartu</button></div>
+      <button class="link-btn" style="align-self:flex-start;padding:0" data-act="manual">Alebo vyplniť ručne, bez správy</button>
     </div>`;
     if (d) {
       out += `<div class="stack">
-        ${d.found && d.found.length ? `<div class="found">He encontrado: ${esc(d.found.join(', '))}. Revisa y corrige lo que haga falta.</div>` : d.msg ? '<div class="found">No he encontrado datos claros. Rellena a mano lo que falte.</div>' : ''}
-        ${draftField('name', 'Cliente', d.name)}
-        ${draftField('phone', 'Teléfono', d.phone, 'tel')}
-        ${draftField('zone', 'Zona', d.zone, 'text', 'zones')}
-        ${draftField('addr', 'Dirección', d.addr)}
-        <label class="f inline">Tipo<select class="in" data-draft="kind">${[...KINDS.map((k) => k[0]), 'Otro'].map((k) => `<option ${k === d.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-        ${draftField('title', 'Trabajo', d.title)}
-        ${draftField('date', 'Día', d.date, 'date')}
-        ${draftField('avail', 'Le viene', d.avail)}
+        ${d.found && d.found.length ? `<div class="found">Našiel som: ${esc(d.found.join(', '))}. Skontroluj a oprav, čo treba.</div>` : d.msg ? '<div class="found">Nenašiel som jasné údaje. Doplň ich ručne.</div>' : ''}
+        ${draftField('name', 'Zákazník', d.name)}
+        ${draftField('phone', 'Telefón', d.phone, 'tel')}
+        ${draftField('zone', 'Obec', d.zone, 'text', 'zones')}
+        ${draftField('addr', 'Adresa', d.addr)}
+        <label class="f inline">Druh<select class="in" data-draft="kind">${kindOptions(d.kind)}</select></label>
+        ${draftField('title', 'Práca', d.title)}
+        <p class="help" style="margin-top:-6px">"Práca" je po španielsky, lebo sa ukáže zákazníkovi v ponuke.</p>
+        ${draftField('date', 'Deň', d.date, 'date')}
+        ${draftField('avail', 'Môže', d.avail)}
         <datalist id="zones">${zonesList().map((z) => `<option value="${esc(z)}">`).join('')}</datalist>
-        <button class="btn orange" data-act="saveDraft">Guardar trabajo</button>
+        <button class="btn orange" data-act="saveDraft">Uložiť zákazku</button>
       </div>`;
     }
-    out += `<details><summary>Respuesta rápida para WhatsApp</summary><p class="help" style="margin:8px 0">Para que los clientes te manden los datos en orden. Cópiala y guárdala en WhatsApp Business, en Herramientas para la empresa, Respuestas rápidas.</p><p class="msg-orig" style="color:var(--ink)">${esc(S.settings.waReply)}</p><button class="btn ghost" style="margin-top:10px" data-act="copyReply">Copiar respuesta</button></details>`;
+    out += `<details><summary>Rýchla odpoveď pre WhatsApp</summary><p class="help" style="margin:8px 0">Aby ti zákazníci poslali údaje v poriadku. Je po španielsky, pre zákazníkov. Skopíruj ju a ulož vo WhatsApp Business: Nástroje pre firmy, Rýchle odpovede.</p><p class="msg-orig" style="color:var(--ink)" lang="es">${esc(S.settings.waReply)}</p><button class="btn ghost" style="margin-top:10px" data-act="copyReply">Kopírovať odpoveď</button></details>`;
     return out;
   },
 
   ficha(id) {
     const j = jobById(id);
-    if (!j) { setHead('Trabajo no encontrado', '', true); return '<p class="muted">Este trabajo ya no existe.</p>'; }
-    setHead(j.title || 'Trabajo', placeText(j), true);
+    if (!j) { setHead('Zákazka sa nenašla', '', true); return '<p class="muted">Táto zákazka už neexistuje.</p>'; }
+    setHead(kindSK(j.kind), placeText(j), true);
     const t = sums(j);
     return `<div class="grid3">
-        <button class="btn ghost" data-act="call" ${j.phone ? '' : 'disabled'}>Llamar</button>
+        <button class="btn ghost" data-act="call" ${j.phone ? '' : 'disabled'}>Volať</button>
         <button class="btn ghost" data-act="wa" ${j.phone ? '' : 'disabled'}>WhatsApp</button>
-        <button class="btn ghost" data-act="maps" ${j.addr || j.zone ? '' : 'disabled'}>Cómo llegar</button>
+        <button class="btn ghost" data-act="maps" ${j.addr || j.zone ? '' : 'disabled'}>Navigovať</button>
       </div>
       <div class="stack">
-        <label class="f inline">Estado<select class="in" data-job="st" style="font-weight:600">${ST.map((s, i) => `<option value="${i}" ${i === j.st ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
-        <label class="f inline">Día<input class="in" type="date" data-job="date" value="${esc(j.date)}"></label>
-        <label class="f inline">Hora<input class="in" type="time" data-job="h" value="${esc(j.h)}"></label>
+        <label class="f inline">Stav<select class="in" data-job="st" style="font-weight:600">${ST.map((s, i) => `<option value="${i}" ${i === j.st ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+        <label class="f inline">Deň<input class="in" type="date" data-job="date" value="${esc(j.date)}"></label>
+        <label class="f inline">Čas<input class="in" type="time" data-job="h" value="${esc(j.h)}"></label>
       </div>
       <div class="stack">
-        ${jobField(j, 'name', 'Cliente')}
-        ${jobField(j, 'phone', 'Teléfono', 'tel')}
-        ${jobField(j, 'zone', 'Zona', 'text', 'zones')}
-        ${jobField(j, 'addr', 'Dirección')}
-        ${jobField(j, 'title', 'Trabajo')}
-        <label class="f inline">Tipo<select class="in" data-job="kind">${[...KINDS.map((k) => k[0]), 'Otro'].map((k) => `<option ${k === j.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+        ${jobField(j, 'name', 'Zákazník')}
+        ${jobField(j, 'phone', 'Telefón', 'tel')}
+        ${jobField(j, 'zone', 'Obec', 'text', 'zones')}
+        ${jobField(j, 'addr', 'Adresa')}
+        <label class="f inline">Druh<select class="in" data-job="kind">${kindOptions(j.kind)}</select></label>
+        ${jobField(j, 'title', 'Práca (ES)')}
         <datalist id="zones">${zonesList().map((z) => `<option value="${esc(z)}">`).join('')}</datalist>
       </div>
-      <label class="f">Notas<textarea class="in" data-job="notes" rows="3">${esc(j.notes)}</textarea></label>
-      ${j.msg ? `<details><summary>Mensaje original</summary><div class="msg-orig">${esc(j.msg)}</div></details>` : ''}
+      <label class="f">Poznámky<textarea class="in" data-job="notes" rows="3">${esc(j.notes)}</textarea></label>
+      ${j.msg ? `<details><summary>Pôvodná správa (po španielsky)</summary><div class="msg-orig" lang="es">${esc(j.msg)}</div></details>` : ''}
       <div class="stack">
-        <h2>Fotos</h2>
-        <div class="photos" id="photos">${j.photos.map((p) => `<figure data-photo="${p}"><img alt="Foto del trabajo"><button class="del" data-delphoto="${p}" aria-label="Borrar foto">×</button></figure>`).join('')}</div>
-        <label class="btn dashed" style="display:flex;align-items:center;justify-content:center">Añadir foto<input type="file" accept="image/*" id="photoInput" hidden multiple></label>
+        <h2>Fotky</h2>
+        <div class="photos" id="photos">${j.photos.map((p) => `<figure data-photo="${p}"><img alt="Fotka zákazky"><button class="del" data-delphoto="${p}" aria-label="Zmazať fotku">×</button></figure>`).join('')}</div>
+        <label class="btn dashed" style="display:flex;align-items:center;justify-content:center">Pridať fotku<input type="file" accept="image/*" id="photoInput" hidden multiple></label>
       </div>
-      <button class="btn orange big" data-go="presupuesto/${j.id}"><span>Presupuesto${j.quoteNo ? ' nº ' + esc(j.quoteNo) : ''}</span><span>${eur(t.total)}</span></button>
-      <p class="small muted">Reservado el <input type="date" data-job="bookedOn" value="${esc(j.bookedOn || j.createdAt)}" aria-label="Fecha de reserva" style="border:0;border-bottom:1px solid var(--line);font-size:14px;color:var(--muted);background:transparent">. Sirve para saber si entra en la promoción.</p>
-      <button class="btn danger" data-act="delete">Borrar este trabajo</button>`;
+      <button class="btn orange big" data-go="presupuesto/${j.id}"><span>Cenová ponuka${j.quoteNo ? ' č. ' + esc(j.quoteNo) : ''}</span><span>${eur(t.total)}</span></button>
+      <p class="small muted">Objednané <input type="date" data-job="bookedOn" value="${esc(j.bookedOn || j.createdAt)}" aria-label="Dátum objednávky" style="border:0;border-bottom:1px solid var(--line);font-size:14px;color:var(--muted);background:transparent">. Podľa toho sa určí, či platí akcia.</p>
+      <button class="btn danger" data-act="delete">Zmazať túto zákazku</button>`;
   },
 
   presupuesto(id) {
     const j = jobById(id);
-    if (!j) { setHead('Trabajo no encontrado', '', true); return ''; }
-    setHead('Presupuesto' + (j.quoteNo ? ' nº ' + j.quoteNo : ''), placeText(j), true);
+    if (!j) { setHead('Zákazka sa nenašla', '', true); return ''; }
+    setHead('Cenová ponuka' + (j.quoteNo ? ' č. ' + j.quoteNo : ''), placeText(j), true);
     const p = S.settings;
     const miss = missingSettings();
-    return `${miss.length ? `<div class="banner warn"><span>El PDF saldrá sin: ${esc(miss.join(', '))}.</span><button class="link-btn" data-go="ajustes">Rellenar</button></div>` : ''}
+    return `${miss.length ? `<div class="banner warn"><span>V PDF bude chýbať: ${esc(miss.join(', '))}.</span><button class="link-btn" data-go="ajustes">Doplniť</button></div>` : ''}
+      <p class="help">Ponuka pre zákazníka je po španielsky. Položky vyber zo zoznamu a text sa doplní sám.</p>
       <div class="stack">
-        <div class="line muted small" style="font-weight:600"><span>Concepto</span><span style="text-align:right">Importe (sin IVA)</span><span></span></div>
+        <div class="line muted small" style="font-weight:600"><span>Položka (ES)</span><span style="text-align:right">Suma bez DPH</span><span></span></div>
         <div id="lines" class="stack">${j.lines.map((l, i) => lineHTML(l, i)).join('')}</div>
-        <button class="link-btn" style="align-self:flex-start;padding:0" data-act="addLine">Añadir línea</button>
-        ${p.rate || p.travel ? `<p class="help">Tus tarifas: ${esc([p.rate && 'hora ' + p.rate, p.travel && 'desplazamiento ' + p.travel].filter(Boolean).join(', '))}</p>` : ''}
+        <label class="f">Pridať položku<select class="in" id="addConcept"><option value="">Vybrať…</option>${CONCEPTS.map((c, i) => `<option value="${i}">${esc(c[0])}</option>`).join('')}<option value="free">Iná (napíšem sám)</option></select></label>
+        ${p.rate || p.travel ? `<p class="help">Tvoje ceny: ${esc([p.rate && 'hodina ' + p.rate, p.travel && 'doprava ' + p.travel].filter(Boolean).join(', '))}</p>` : ''}
       </div>
-      ${p.promoOn ? `<label class="promo"><input type="checkbox" id="promo" ${promoOn(j) ? 'checked' : ''}><span><strong>${esc(p.promoName)}, ${esc(p.promoPct)} %</strong><br><span class="small" id="promoWhy">${esc(promoReason(j))}${j.promo !== null && j.promo !== undefined ? ' (cambiado a mano)' : ''}</span></span></label>` : ''}
-      <div class="row"><span style="flex:1;font-weight:600">IVA</span>${[0, 10, 21].map((v) => `<button class="seg" style="width:72px" data-iva="${v}" aria-pressed="${num(j.iva) === v}">${v ? v + ' %' : 'Sin IVA'}</button>`).join('')}</div>
-      <p class="help" style="margin-top:-10px">10 % suele aplicarse a reparaciones en viviendas de particulares si el material no pasa del 40 % del total. Confírmalo con tu gestor.</p>
+      ${p.promoOn ? `<label class="promo"><input type="checkbox" id="promo" ${promoOn(j) ? 'checked' : ''}><span><strong>Zľava ${esc(p.promoPct)} % (akcia)</strong><br><span class="small" id="promoWhy">${esc(promoReason(j))}${j.promo !== null && j.promo !== undefined ? ' (zmenené ručne)' : ''}</span></span></label>` : ''}
+      <div class="row"><span style="flex:1;font-weight:600">DPH (IVA)</span>${[0, 10, 21].map((v) => `<button class="seg" style="width:72px" data-iva="${v}" aria-pressed="${num(j.iva) === v}">${v ? v + ' %' : 'Bez DPH'}</button>`).join('')}</div>
+      <p class="help" style="margin-top:-10px">10 % sa zvyčajne používa pri opravách v bytoch súkromných osôb, ak materiál netvorí viac ako 40 % ceny. Over si to u účtovníka (gestor).</p>
       <div class="totals" id="totals">${totalsHTML(j)}</div>
-      <label class="f">Notas en el presupuesto<textarea class="in" data-job="quoteNotes" rows="2" placeholder="Ej.: Incluye retirada de escombros.">${esc(j.quoteNotes)}</textarea></label>
-      <button class="btn orange" style="min-height:54px" data-act="sharePdf">Enviar PDF</button>
-      <div class="grid2"><button class="btn ghost" data-act="downloadPdf">Descargar PDF</button><button class="btn ghost" data-act="waText">Enviar como texto</button></div>
-      <p class="help">"Enviar PDF" abre el menú de compartir del móvil: elige WhatsApp y el cliente. Si tu móvil no lo permite, se descarga el PDF y lo adjuntas tú.</p>`;
+      <label class="f">Poznámka v ponuke (po španielsky, nepovinné)<textarea class="in" data-job="quoteNotes" rows="2" lang="es" placeholder="Napr.: Incluye retirada de escombros.">${esc(j.quoteNotes)}</textarea></label>
+      <button class="btn orange" style="min-height:54px" data-act="sharePdf">Poslať PDF</button>
+      <div class="grid2"><button class="btn ghost" data-act="downloadPdf">Stiahnuť PDF</button><button class="btn ghost" data-act="waText">Poslať ako text</button></div>
+      <p class="help">"Poslať PDF" otvorí menu Zdieľať: vyber WhatsApp a zákazníka. Ak to mobil nevie, PDF sa stiahne a priložíš ho sám.</p>`;
   },
 
   ajustes() {
-    setHead('Ajustes', 'Datos del negocio y copia de seguridad', false);
+    setHead('Nastavenia', 'Údaje firmy a záloha', false);
     const p = S.settings;
-    const f = (k, label, type = 'text', ph = '', req = false) => `<label class="f">${label}${req && !String(p[k] || '').trim() ? '<span class="todo">POR RELLENAR</span>' : ''}<input class="in" type="${type}" data-set="${k}" value="${esc(p[k])}" placeholder="${esc(ph)}"></label>`;
-    const ta = (k, label, ph = '', help = '') => `<label class="f">${label}<textarea class="in" data-set="${k}" rows="3" placeholder="${esc(ph)}">${esc(p[k])}</textarea>${help ? `<span class="help">${help}</span>` : ''}</label>`;
-    return `<p class="help">Lo marcado como POR RELLENAR sale en los presupuestos. Mientras esté vacío, el PDF sale sin ese dato.</p>
-      <section class="stack"><h2>Negocio</h2>
-        ${f('biz', 'Nombre comercial', 'text', 'Mi Vecino Perfecto')}
-        ${f('owner', 'Nombre y apellidos', 'text', 'Michal …')}
-        ${f('nif', 'NIF / NIE', 'text', 'Ej.: X1234567L', true)}
-        ${f('phone', 'Teléfono', 'tel', 'Ej.: 600 000 000', true)}
-        ${f('email', 'Correo', 'email', 'Ej.: nombre@gmail.com', true)}
-        ${f('addr', 'Dirección fiscal (opcional)', 'text', '')}
-        ${f('web', 'Web o Instagram (opcional)', 'text', 'Ej.: @mivecinoperfecto')}
+    const ES = ' <span class="help">(po španielsky, vidí zákazník)</span>';
+    const f = (k, label, type = 'text', ph = '', req = false) => `<label class="f"><span>${label}${req && !String(p[k] || '').trim() ? '<span class="todo">DOPLNIŤ</span>' : ''}</span><input class="in" type="${type}" data-set="${k}" value="${esc(p[k])}" placeholder="${esc(ph)}"></label>`;
+    const ta = (k, label, ph = '', help = '') => `<label class="f"><span>${label}</span><textarea class="in" data-set="${k}" rows="3" placeholder="${esc(ph)}">${esc(p[k])}</textarea>${help ? `<span class="help">${help}</span>` : ''}</label>`;
+    return `<p class="help">Údaje označené DOPLNIŤ sa tlačia na cenové ponuky. Kým sú prázdne, v PDF nebudú.</p>
+      <section class="stack"><h2>Firma</h2>
+        ${f('biz', 'Obchodný názov', 'text', 'Mi Vecino Perfecto')}
+        ${f('owner', 'Meno a priezvisko', 'text', 'Michal …')}
+        ${f('nif', 'NIF / NIE (daňové číslo)', 'text', 'Napr.: X1234567L', true)}
+        ${f('phone', 'Telefón', 'tel', 'Napr.: 600 000 000', true)}
+        ${f('email', 'E-mail', 'email', 'Napr.: meno@gmail.com', true)}
+        ${f('addr', 'Adresa (nepovinné)', 'text', '')}
+        ${f('web', 'Web alebo Instagram (nepovinné)', 'text', 'Napr.: @mivecinoperfecto')}
       </section>
-      <section class="stack"><h2>Precios y cobro</h2>
-        <label class="f">IVA por defecto<select class="in" data-set="ivaDefault">${[21, 10, 0].map((v) => `<option value="${v}" ${num(p.ivaDefault) === v ? 'selected' : ''}>${v ? v + ' %' : 'Sin IVA'}</option>`).join('')}</select></label>
-        ${f('rate', 'Precio por hora (recordatorio)', 'text', 'Ej.: 30 €/h')}
-        ${f('travel', 'Desplazamiento (recordatorio)', 'text', 'Ej.: 15 € fuera de Pozuelo')}
-        ${f('payment', 'Forma de pago', 'text', 'Ej.: Bizum al 600 000 000, transferencia o efectivo', true)}
-        ${f('deposit', 'Señal (opcional)', 'text', 'Ej.: 30 % al aceptar')}
-        ${f('validity', 'Días de validez del presupuesto', 'number', '30')}
-        ${ta('conditions', 'Condiciones que siempre pones', 'Ej.: Cualquier trabajo no incluido se presupuestará aparte.')}
+      <section class="stack"><h2>Ceny a platby</h2>
+        <label class="f">Predvolená DPH (IVA)<select class="in" data-set="ivaDefault">${[21, 10, 0].map((v) => `<option value="${v}" ${num(p.ivaDefault) === v ? 'selected' : ''}>${v ? v + ' %' : 'Bez DPH'}</option>`).join('')}</select></label>
+        ${f('rate', 'Hodinová sadzba (pre teba)', 'text', 'Napr.: 30 €/h')}
+        ${f('travel', 'Doprava (pre teba)', 'text', 'Napr.: 15 € mimo Pozuela')}
+        ${f('payment', 'Spôsob platby' + ES, 'text', 'Ej.: Bizum al 600 000 000, transferencia o efectivo', true)}
+        ${f('deposit', 'Záloha od zákazníka, nepovinné' + ES, 'text', 'Ej.: 30 % al aceptar')}
+        ${f('validity', 'Platnosť ponuky (dni)', 'number', '30')}
+        ${ta('conditions', 'Podmienky na každej ponuke' + ES, 'Ej.: Cualquier trabajo no incluido se presupuestará aparte.')}
       </section>
-      <section class="stack"><h2>Promoción</h2>
-        <label class="row" style="gap:12px"><input type="checkbox" data-set="promoOn" ${p.promoOn ? 'checked' : ''} style="width:24px;height:24px;accent-color:#c2490a"><span>Promoción activa</span></label>
-        ${f('promoName', 'Nombre', 'text')}
-        ${f('promoPct', 'Descuento (%)', 'number')}
-        ${f('promoBookBy', 'Reservar como tarde el', 'date')}
-        <div class="grid2">${f('promoFrom', 'Trabajos desde', 'date')}${f('promoTo', 'hasta', 'date')}</div>
+      <section class="stack"><h2>Akcia</h2>
+        <label class="row" style="gap:12px"><input type="checkbox" data-set="promoOn" ${p.promoOn ? 'checked' : ''} style="width:24px;height:24px;accent-color:#c2490a"><span>Akcia zapnutá</span></label>
+        ${f('promoName', 'Názov akcie' + ES, 'text')}
+        ${f('promoPct', 'Zľava (%)', 'number')}
+        ${f('promoBookBy', 'Objednať najneskôr', 'date')}
+        <div class="grid2">${f('promoFrom', 'Práce od', 'date')}${f('promoTo', 'do', 'date')}</div>
       </section>
-      <section class="stack"><h2>Pedidos</h2>
-        ${ta('zones', 'Zonas donde trabajas', '', 'Una por línea. La app las busca en los mensajes.')}
-        ${ta('waReply', 'Respuesta rápida de WhatsApp')}
+      <section class="stack"><h2>Objednávky</h2>
+        ${ta('zones', 'Obce, kde pracuješ', '', 'Jedna na riadok. Appka ich hľadá v správach.')}
+        ${ta('waReply', 'Rýchla odpoveď pre WhatsApp' + ES)}
       </section>
-      <section class="stack"><h2>Copia de seguridad</h2>
-        <p class="help">Los datos solo están en este móvil. Si se pierde o se borra el navegador, se pierden. Haz una copia cada semana y guárdala en Google Drive, iCloud o mándatela por correo.</p>
-        <button class="btn" data-act="backup">Hacer copia ahora</button>
-        <label class="btn ghost" style="display:flex;align-items:center;justify-content:center">Recuperar una copia<input type="file" accept=".json,application/json" id="restoreInput" hidden></label>
+      <section class="stack"><h2>Záloha</h2>
+        <p class="help">Údaje sú len v tomto mobile. Ak sa mobil stratí alebo sa vymaže prehliadač, údaje zmiznú. Raz týždenne sprav zálohu a ulož ju na Google Drive, iCloud alebo si ju pošli e-mailom.</p>
+        <button class="btn" data-act="backup">Zálohovať teraz</button>
+        <label class="btn ghost" style="display:flex;align-items:center;justify-content:center">Obnoviť zo zálohy<input type="file" accept=".json,application/json" id="restoreInput" hidden></label>
       </section>
-      <section class="stack"><h2>Pruebas</h2>
-        <button class="btn ghost" data-act="demo">Cargar trabajos de ejemplo</button>
-        <button class="btn danger" data-act="wipe">Borrar todos los datos</button>
-        <p class="help">Versión ${APP_VERSION}. Guardado: ${DB.mode === 'idb' ? 'en el móvil' : 'modo de prueba (puede no guardarse)'}.</p>
+      <section class="stack"><h2>Skúška</h2>
+        <button class="btn ghost" data-act="demo">Nahrať ukážkové zákazky</button>
+        <button class="btn danger" data-act="wipe">Zmazať všetky údaje</button>
+        <p class="help">Verzia ${APP_VERSION}. Ukladanie: ${DB.mode === 'idb' ? 'v mobile' : 'skúšobný režim (nemusí sa uložiť)'}.</p>
       </section>`;
   }
 };
 
-const cardHTML = (j) => `<button class="card" data-open="${j.id}"><span class="hour">${esc(j.h || '--:--')}</span><span class="body"><span class="t">${esc(j.title)}</span><span class="muted" style="font-size:15px">${esc(placeText(j))}</span><span style="margin-top:4px">${statusBadge(j)}</span></span></button>`;
-const rowHTML = (j) => `<button class="list-item" data-open="${j.id}"><span class="l"><span class="t">${esc(j.title)}</span><span class="muted" style="font-size:15px">${esc(placeText(j))}</span><span class="row small" style="gap:10px;margin-top:3px">${statusBadge(j)}<span class="muted">${esc(whenText(j))}</span></span></span></button>`;
+const kindOptions = (sel) => [...KINDS.map((k) => k[0]), 'Otro'].map((k) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(kindSK(k))}</option>`).join('');
+const cardHTML = (j) => `<button class="card" data-open="${j.id}"><span class="hour">${esc(j.h || '--:--')}</span><span class="body"><span class="t">${esc(kindSK(j.kind))}</span><span class="muted" style="font-size:15px">${esc(placeText(j))}</span><span class="muted small" lang="es">${esc(j.title)}</span><span style="margin-top:4px">${statusBadge(j)}</span></span></button>`;
+const rowHTML = (j) => `<button class="list-item" data-open="${j.id}"><span class="l"><span class="t">${esc(kindSK(j.kind))} · ${esc(j.name || 'Bez mena')}</span><span class="muted" style="font-size:15px">${esc(j.zone || '')}${j.zone ? ' · ' : ''}<span lang="es">${esc(j.title)}</span></span><span class="row small" style="gap:10px;margin-top:3px">${statusBadge(j)}<span class="muted">${esc(whenText(j))}</span></span></span></button>`;
 const draftField = (k, label, v, type = 'text', list = '') => `<label class="f inline">${label}<input class="in" type="${type}" data-draft="${k}" value="${esc(v)}" ${list ? `list="${list}"` : ''}></label>`;
 const jobField = (j, k, label, type = 'text', list = '') => `<label class="f inline">${label}<input class="in" type="${type}" data-job="${k}" value="${esc(j[k])}" ${list ? `list="${list}"` : ''}></label>`;
-const lineHTML = (l, i) => `<div class="line"><input class="in" aria-label="Concepto" placeholder="Concepto" data-line="${i}" data-k="t" value="${esc(l.t)}"><input class="in" aria-label="Importe en euros" inputmode="decimal" placeholder="0,00" data-line="${i}" data-k="e" value="${esc(l.e)}" style="text-align:right"><button class="x" data-delline="${i}" aria-label="Quitar línea">×</button></div>`;
+const lineHTML = (l, i) => { const sk = conceptSK(l.t); return `<div class="line"><span style="display:flex;flex-direction:column;gap:2px"><input class="in" aria-label="Položka po španielsky" placeholder="Concepto (ES)" lang="es" data-line="${i}" data-k="t" value="${esc(l.t)}">${sk ? `<span class="help" style="padding-left:4px">${esc(sk)}</span>` : ''}</span><input class="in" aria-label="Suma v eurách" inputmode="decimal" placeholder="0,00" data-line="${i}" data-k="e" value="${esc(l.e)}" style="text-align:right;align-self:start"><button class="x" data-delline="${i}" aria-label="Odstrániť položku" style="align-self:start">×</button></div>`; };
 function totalsHTML(j) {
   const t = sums(j);
-  return `<div><span>Trabajos</span><span>${eur(t.sub)}</span></div>
-    ${t.disc ? `<div class="disc"><span>Descuento ${t.pct} %</span><span>-${eur(t.disc)}</span></div>` : ''}
-    <div><span>IVA ${num(j.iva)} %</span><span>${eur(t.tax)}</span></div>
-    <div class="grand"><span>Total</span><span>${eur(t.total)}</span></div>`;
+  return `<div><span>Práce spolu</span><span>${eur(t.sub)}</span></div>
+    ${t.disc ? `<div class="disc"><span>Zľava ${t.pct} %</span><span>-${eur(t.disc)}</span></div>` : ''}
+    <div><span>DPH ${num(j.iva)} %</span><span>${eur(t.tax)}</span></div>
+    <div class="grand"><span>Spolu</span><span>${eur(t.total)}</span></div>`;
 }
 
 async function loadPhotos(id) {
@@ -508,7 +537,7 @@ document.addEventListener('click', async (e) => {
   if (el.dataset.iva && j) { j.iva = Number(el.dataset.iva); save(); return render(); }
   if (el.dataset.delline && j) { j.lines.splice(Number(el.dataset.delline), 1); save(); return render(); }
   if (el.dataset.delphoto && j) {
-    if (!confirm('¿Borrar esta foto?')) return;
+    if (!confirm('Zmazať túto fotku?')) return;
     const p = el.dataset.delphoto; j.photos = j.photos.filter((x) => x !== p); await DB.delPhoto(p); save(); return render();
   }
   const act = el.dataset.act;
@@ -522,7 +551,7 @@ document.addEventListener('input', (e) => {
   if (el.dataset.draft && S.draft) { S.draft[el.dataset.draft] = el.value; return; }
   if (el.dataset.job && j && el.tagName !== 'SELECT' && el.type !== 'date' && el.type !== 'time') {
     j[el.dataset.job] = el.value; save();
-    if (el.dataset.job === 'title' || el.dataset.job === 'name' || el.dataset.job === 'zone') setHead(j.title || 'Trabajo', placeText(j), true);
+    if (el.dataset.job === 'name' || el.dataset.job === 'zone') setHead(kindSK(j.kind), placeText(j), true);
     return;
   }
   if (el.dataset.line !== undefined && j) {
@@ -545,13 +574,19 @@ document.addEventListener('change', async (e) => {
   if (el.id === 'promo' && j) {
     j.promo = el.checked === promoAuto(j) ? null : el.checked; save();
     $('#totals').innerHTML = totalsHTML(j);
-    $('#promoWhy').textContent = promoReason(j) + (j.promo !== null ? ' (cambiado a mano)' : '');
+    $('#promoWhy').textContent = promoReason(j) + (j.promo !== null ? ' (zmenené ručne)' : '');
     return;
   }
   if (el.dataset.set) {
     const k = el.dataset.set;
     S.settings[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' || el.type === 'number' ? num(el.value) : el.value;
     save(); if (el.type === 'checkbox' || REQUIRED.some(([r]) => r === k)) render(); return;
+  }
+  if (el.id === 'addConcept' && j) {
+    if (el.value === '') return;
+    j.lines.push({ t: el.value === 'free' ? '' : CONCEPTS[Number(el.value)][1], e: '' }); save(); render();
+    const ins = document.querySelectorAll(el.value === 'free' ? '[data-k="t"]' : '[data-k="e"]'); if (ins.length) ins[ins.length - 1].focus();
+    return;
   }
   if (el.id === 'photoInput' && j) { await addPhotos(j, el.files); return; }
   if (el.id === 'restoreInput' && el.files[0]) { await restore(el.files[0]); el.value = ''; }
@@ -560,12 +595,12 @@ document.addEventListener('change', async (e) => {
 /* ---------- Acciones ---------- */
 const ACTIONS = {
   async paste() {
-    try { const t = await navigator.clipboard.readText(); if (t) { S.pasteText = t; $('#paste').value = t; ACTIONS.parse(); } else toast('No hay nada copiado.'); }
-    catch (e) { toast('Mantén pulsado el cuadro y elige Pegar.'); $('#paste').focus(); }
+    try { const t = await navigator.clipboard.readText(); if (t) { S.pasteText = t; $('#paste').value = t; ACTIONS.parse(); } else toast('Nemáš nič skopírované.'); }
+    catch (e) { toast('Podrž prst v políčku a vyber Vložiť.'); $('#paste').focus(); }
   },
   parse() {
     const t = ($('#paste') || {}).value || S.pasteText;
-    if (!t.trim()) { toast('Primero pega el mensaje del cliente.'); return; }
+    if (!t.trim()) { toast('Najprv vlož správu od zákazníka.'); return; }
     S.pasteText = t; S.draft = parseMsg(t); render();
     const first = document.querySelector('[data-draft="name"]'); if (first) first.scrollIntoView({ block: 'start', behavior: 'smooth' });
   },
@@ -573,16 +608,16 @@ const ACTIONS = {
   saveDraft() {
     const job = newJob(S.draft);
     S.jobs.push(job); S.draft = null; S.pasteText = ''; save();
-    go('ficha/' + job.id); toast('Trabajo guardado. Ponle día y hora cuando lo sepas.');
+    go('ficha/' + job.id); toast('Zákazka uložená. Keď budeš vedieť, doplň deň a čas.');
   },
-  async copyReply() { try { await navigator.clipboard.writeText(S.settings.waReply); toast('Copiada. Pégala en WhatsApp Business.'); } catch (e) { toast('No se ha podido copiar.'); } },
+  async copyReply() { try { await navigator.clipboard.writeText(S.settings.waReply); toast('Skopírované. Vlož to do WhatsApp Business.'); } catch (e) { toast('Nepodarilo sa skopírovať.'); } },
   call(j) { location.href = 'tel:' + digits(j.phone); },
   wa(j) { window.open('https://wa.me/' + waNumber(j.phone), '_blank'); },
   maps(j) { window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent([j.addr, j.zone].filter(Boolean).join(', ')), '_blank'); },
   delete(j) {
-    if (!confirm('¿Borrar "' + j.title + '"? No se puede deshacer.')) return;
+    if (!confirm('Zmazať zákazku (' + placeText(j) + ')? Nedá sa to vrátiť.')) return;
     j.photos.forEach((p) => DB.delPhoto(p));
-    S.jobs = S.jobs.filter((x) => x.id !== j.id); save(); go('trabajos'); toast('Trabajo borrado.');
+    S.jobs = S.jobs.filter((x) => x.id !== j.id); save(); go('trabajos'); toast('Zákazka zmazaná.');
   },
   addLine(j) { j.lines.push({ t: '', e: '' }); save(); render(); const ins = document.querySelectorAll('[data-k="t"]'); if (ins.length) ins[ins.length - 1].focus(); },
   async sharePdf(j) {
@@ -593,9 +628,9 @@ const ACTIONS = {
       catch (e) { if (e.name === 'AbortError') return; }
     }
     download(blob, name); markSent(j);
-    toast('PDF descargado. Ábrelo desde Descargas y compártelo por WhatsApp.', 6000);
+    toast('PDF stiahnuté. Otvor ho v Stiahnutých súboroch a pošli cez WhatsApp.', 6000);
   },
-  async downloadPdf(j) { const { blob, name } = await makePdf(j); if (blob) { download(blob, name); toast('PDF descargado.'); } },
+  async downloadPdf(j) { const { blob, name } = await makePdf(j); if (blob) { download(blob, name); toast('PDF stiahnuté.'); } },
   waText(j) {
     const t = sums(j); const p = S.settings;
     if (!j.quoteNo) assignQuoteNo(j);
@@ -608,9 +643,9 @@ const ACTIONS = {
   },
   backup, demo,
   async wipe() {
-    if (!confirm('¿Borrar TODOS los trabajos, fotos y ajustes de este móvil? Haz antes una copia.')) return;
-    if (!confirm('Seguro? No se puede deshacer.')) return;
-    S.jobs = []; S.settings = { ...DEFAULT_SETTINGS }; await DB.clearPhotos(); await flush(); render(); toast('Datos borrados.');
+    if (!confirm('Zmazať VŠETKY zákazky, fotky a nastavenia v tomto mobile? Najprv si sprav zálohu.')) return;
+    if (!confirm('Naozaj? Nedá sa to vrátiť.')) return;
+    S.jobs = []; S.settings = { ...DEFAULT_SETTINGS }; await DB.clearPhotos(); await flush(); render(); toast('Údaje zmazané.');
   }
 };
 function markSent(j) { if (j.st < 2) { j.st = 2; save(); } }
@@ -625,7 +660,7 @@ async function addPhotos(j, files) {
     try {
       const blob = await shrink(f, 1400, 0.8);
       const pid = uid(); await DB.setPhoto(pid, blob); j.photos.push(pid);
-    } catch (e) { toast('No se ha podido guardar la foto.'); }
+    } catch (e) { toast('Fotku sa nepodarilo uložiť.'); }
   }
   save(); render();
 }
@@ -652,7 +687,7 @@ async function backup() {
   S.settings.lastBackup = new Date().toISOString();
   const data = { app: 'mi-vecino-perfecto', version: 1, savedAt: S.settings.lastBackup, settings: S.settings, jobs: S.jobs, photos };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-  const name = 'copia-mi-vecino-' + todayISO() + '.json';
+  const name = 'zaloha-mi-vecino-' + todayISO() + '.json';
   const file = new File([blob], name, { type: 'application/json' });
   let shared = false;
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -660,18 +695,18 @@ async function backup() {
   }
   if (!shared) download(blob, name);
   await flush(); render();
-  toast(shared ? 'Copia hecha. Guárdala en Drive, iCloud o en tu correo.' : 'Copia descargada (' + name + '). Guárdala en Drive o en tu correo.', 6000);
+  toast(shared ? 'Záloha hotová. Ulož ju na Drive, iCloud alebo do e-mailu.' : 'Záloha stiahnutá (' + name + '). Ulož ju na Drive alebo do e-mailu.', 6000);
 }
 async function restore(file) {
   try {
     const data = JSON.parse(await file.text());
     if (data.app !== 'mi-vecino-perfecto' || !Array.isArray(data.jobs)) throw new Error('formato');
-    if (!confirm('Esto sustituye los datos de este móvil por los de la copia del ' + fmtDate(String(data.savedAt).slice(0, 10)) + ' (' + data.jobs.length + ' trabajos). ¿Seguir?')) return;
+    if (!confirm('Údaje v tomto mobile sa nahradia zálohou z ' + skDate(String(data.savedAt).slice(0, 10)) + ' (zákazky: ' + data.jobs.length + '). Pokračovať?')) return;
     await DB.clearPhotos();
     for (const [k, d] of Object.entries(data.photos || {})) { const b = await (await fetch(d)).blob(); await DB.setPhoto(k, b); }
     S.jobs = data.jobs; S.settings = { ...DEFAULT_SETTINGS, ...data.settings }; photoURLs.clear();
-    await flush(); go('hoy'); render(); toast('Copia recuperada: ' + data.jobs.length + ' trabajos.');
-  } catch (e) { toast('Ese archivo no es una copia válida de la app.'); }
+    await flush(); go('hoy'); render(); toast('Záloha obnovená. Zákazky: ' + data.jobs.length + '.');
+  } catch (e) { toast('Tento súbor nie je platná záloha appky.'); }
 }
 
 /* ---------- Número de presupuesto ---------- */
@@ -683,8 +718,8 @@ function assignQuoteNo(j) {
 
 /* ---------- PDF ---------- */
 async function makePdf(j) {
-  if (!window.jspdf) { toast('El generador de PDF no ha cargado. Cierra y abre la app.'); return {}; }
-  if (!j.lines.some((l) => num(l.e))) { toast('Pon al menos un importe antes de hacer el PDF.'); return {}; }
+  if (!window.jspdf) { toast('Generátor PDF sa nenačítal. Zavri a znova otvor appku.'); return {}; }
+  if (!j.lines.some((l) => num(l.e))) { toast('Pred vytvorením PDF zadaj aspoň jednu sumu.'); return {}; }
   if (!j.quoteNo) assignQuoteNo(j);
   await flush();
   const p = S.settings; const t = sums(j);
@@ -758,20 +793,20 @@ async function makePdf(j) {
 
 /* ---------- Ejemplos ---------- */
 function demo() {
-  if (S.jobs.length && !confirm('Se añadirán 6 trabajos de ejemplo a los que ya tienes. ¿Seguir?')) return;
+  if (S.jobs.length && !confirm('Pridá sa 6 ukážkových zákaziek k tým, čo už máš. Pokračovať?')) return;
   const d = (n) => iso(addDays(new Date(), n));
   const L = (arr) => arr.map(([t, e]) => ({ t, e: String(e) }));
   const base = { email: '', msg: '', photos: [], quoteNo: '', quoteDate: '', quoteNotes: '', promo: null, iva: 21, createdAt: todayISO(), bookedOn: todayISO() };
   const ex = [
-    { name: 'Carmen Ruiz (ejemplo)', zone: 'Pozuelo de Alarcón', addr: 'Calle del Olmo 12', phone: '600 000 011', kind: 'Pladur', title: 'Tabique de pladur para despacho', st: 4, date: d(0), h: '09:00', notes: 'Segundo día. Faltan juntas y remates.', lines: L([['Placas y perfiles', 180], ['Mano de obra, 2 días', 360], ['Remates y pintura', 60]]) },
-    { name: 'Javier Molina (ejemplo)', zone: 'Las Rozas', addr: 'Avenida del Pinar 4', phone: '600 000 012', kind: 'Fontanería', title: 'Cambiar grifo de cocina', st: 3, date: d(0), h: '16:00', notes: 'Llevar latiguillos de 40 cm.', lines: L([['Grifo y latiguillos', 75], ['Mano de obra', 60]]) },
-    { name: 'Lucía Ortega (ejemplo)', zone: 'Boadilla del Monte', addr: 'Calle de la Encina 8', phone: '600 000 013', kind: 'Impermeabilización', title: 'Humedad en la terraza', st: 1, date: d(1), h: '18:00', notes: 'Mancha junto al sumidero. Hay perro.', lines: L([['Limpieza y preparación', 90], ['Lámina impermeable', 210], ['Mano de obra', 300]]) },
-    { name: 'Andrés Gil (ejemplo)', zone: 'Majadahonda', addr: 'Calle del Roble 21', phone: '600 000 015', kind: 'Suelos', title: 'Suelo laminado en dos dormitorios', st: 2, date: '2027-01-18', h: '09:00', notes: '28 m². Espera confirmar color.', lines: L([['Laminado y base', 420], ['Mano de obra', 480]]) },
-    { name: 'Teresa Blanco (ejemplo)', zone: 'Aravaca', addr: 'Calle del Tilo 3', phone: '600 000 016', kind: 'Electricidad', title: 'Enchufes y lámparas del salón', st: 5, date: d(-2), h: '10:00', notes: 'Paga por Bizum.', lines: L([['Mecanismos', 45], ['Mano de obra', 120]]) },
-    { name: 'Pablo Serrano (ejemplo)', zone: 'Pozuelo de Alarcón', addr: 'Calle del Fresno 17', phone: '600 000 017', kind: 'Carpintería', title: 'Puerta que roza y dos estanterías', st: 0, date: '', h: '', notes: 'Pared de pladur, llevar tacos.', lines: L([['Material', 40], ['Mano de obra', 110]]) }
+    { name: 'Carmen Ruiz (ukážka)', zone: 'Pozuelo de Alarcón', addr: 'Calle del Olmo 12', phone: '600 000 011', kind: 'Pladur', title: 'Tabique de pladur para despacho', st: 4, date: d(0), h: '09:00', notes: 'Druhý deň. Chýbajú špáry a dokončenie.', lines: L([['Placas y perfiles', 180], ['Mano de obra, 2 días', 360], ['Remates y pintura', 60]]) },
+    { name: 'Javier Molina (ukážka)', zone: 'Las Rozas', addr: 'Avenida del Pinar 4', phone: '600 000 012', kind: 'Fontanería', title: 'Cambiar grifo de cocina', st: 3, date: d(0), h: '16:00', notes: 'Vziať flexi hadice 40 cm.', lines: L([['Grifo y latiguillos', 75], ['Mano de obra', 60]]) },
+    { name: 'Lucía Ortega (ukážka)', zone: 'Boadilla del Monte', addr: 'Calle de la Encina 8', phone: '600 000 013', kind: 'Impermeabilización', title: 'Humedad en la terraza', st: 1, date: d(1), h: '18:00', notes: 'Fľak pri odtoku. Majú psa.', lines: L([['Limpieza y preparación', 90], ['Lámina impermeable', 210], ['Mano de obra', 300]]) },
+    { name: 'Andrés Gil (ukážka)', zone: 'Majadahonda', addr: 'Calle del Roble 21', phone: '600 000 015', kind: 'Suelos', title: 'Suelo laminado en dos dormitorios', st: 2, date: '2027-01-18', h: '09:00', notes: '28 m². Čaká na potvrdenie farby.', lines: L([['Laminado y base', 420], ['Mano de obra', 480]]) },
+    { name: 'Teresa Blanco (ukážka)', zone: 'Aravaca', addr: 'Calle del Tilo 3', phone: '600 000 016', kind: 'Electricidad', title: 'Enchufes y lámparas del salón', st: 5, date: d(-2), h: '10:00', notes: 'Platí cez Bizum.', lines: L([['Mecanismos', 45], ['Mano de obra', 120]]) },
+    { name: 'Pablo Serrano (ukážka)', zone: 'Pozuelo de Alarcón', addr: 'Calle del Fresno 17', phone: '600 000 017', kind: 'Carpintería', title: 'Puerta que roza y dos estanterías', st: 0, date: '', h: '', notes: 'Sadrokartónová stena, vziať hmoždinky.', lines: L([['Material', 40], ['Mano de obra', 110]]) }
   ];
   ex.forEach((x) => S.jobs.push({ ...base, ...x, id: uid() }));
-  save(); go('hoy'); render(); toast('Ejemplos cargados. Bórralos uno a uno o con "Borrar todos los datos".');
+  save(); go('hoy'); render(); toast('Ukážky nahrané. Zmaž ich jednotlivo alebo cez "Zmazať všetky údaje".');
 }
 
 /* ---------- Arranque ---------- */

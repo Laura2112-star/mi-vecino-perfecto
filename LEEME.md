@@ -25,3 +25,18 @@ Cloudflare Pages). Sin HTTPS no se puede instalar ni funciona sin conexión.
   con trabajos, fotos y ajustes). Para recuperarla: Ajustes, "Recuperar una copia".
 - Los datos del negocio (NIF, teléfono, forma de pago...) se rellenan en Ajustes. Mientras
   estén vacíos, el PDF sale sin ellos.
+
+## Idiomas
+- Todo lo que usa Michal está en eslovaco.
+- Lo que ve el cliente va en español: PDF del presupuesto, presupuesto por texto de WhatsApp,
+  respuesta rápida, y los textos de Ajustes marcados "po španielsky" (forma de pago, señal,
+  condiciones, nombre de la promoción).
+- Los conceptos del presupuesto se eligen de una lista en eslovaco y se escriben en español.
+
+## Návod na inštaláciu (pre Michala)
+1. Otvor v mobile odkaz: https://laura2112-star.github.io/mi-vecino-perfecto/
+2. Android (Chrome): menu ⋮ → „Inštalovať aplikáciu" alebo „Pridať na plochu".
+   Potom vo WhatsAppe podrž správu od zákazníka → Zdieľať → „Mi Vecino" a karta sa vyplní sama.
+3. iPhone (Safari): tlačidlo Zdieľať → „Pridať na plochu".
+   Objednávku skopíruj vo WhatsAppe a vlož ju v appke do „Nová".
+4. Najprv otvor Nastavenia a doplň svoje údaje. Raz týždenne sprav zálohu (Nastavenia → Zálohovať teraz).
