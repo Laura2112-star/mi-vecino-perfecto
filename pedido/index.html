@@ -8,18 +8,21 @@
 <meta name="theme-color" content="#0f4c55">
 <link rel="icon" href="../icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="pedido.css">
 </head>
 <body>
+<div class="top">
+  <a class="wordmark" href="./"><span><b>Mi Vecino</b> <span>Perfecto</span></span><i></i></a>
+</div>
+<div class="wrap">
 <header class="hero">
-  <img src="../icons/icon-192.png" alt="" width="56" height="56">
-  <div>
-    <h1>Mi Vecino Perfecto</h1>
-    <p>Reparaciones y reformas en el noroeste de Madrid. Cuéntanos qué necesitas y te contestamos en menos de 24 horas.</p>
-  </div>
+  <div class="eyebrow">Noroeste de Madrid</div>
+  <h1>Pide tu <span class="g">presupuesto</span></h1>
+  <p>Reparaciones y reformas. Cuéntanos qué necesitas y te contestamos en menos de 24 horas.</p>
 </header>
-
-<main>
+<main class="card">
   <div id="promo" class="promo" hidden>
     <strong>20 % de descuento</strong> en todo el presupuesto si reservas antes del 16 de diciembre un trabajo para enero o febrero.
   </div>
@@ -77,8 +80,8 @@
     </div>
 
     <div class="field">
-      <label for="fotos">Fotos <span class="opt">(opcional, hasta 5)</span></label>
-      <input id="fotos" type="file" accept="image/*" multiple>
+      <span class="lbl">Fotos <span class="opt">(opcional, hasta 5)</span></span>
+      <label class="drop" for="fotos">📷 Añadir fotos<input id="fotos" type="file" accept="image/*" multiple></label>
       <p class="help">Ayudan a darte un precio más ajustado. Evita que salgan personas o documentos.</p>
       <div id="thumbs" class="thumbs"></div>
     </div>
@@ -118,6 +121,7 @@
 </main>
 
 <footer><a href="privacidad.html">Política de privacidad</a></footer>
+</div>
 <script src="config.js"></script>
 <script src="pedido.js"></script>
 </body>
